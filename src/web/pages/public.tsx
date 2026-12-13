@@ -34,7 +34,7 @@ export function LivePage({ slug }: { slug: string }) {
   const finished = state.tournament.status === 'beendet';
 
   return (
-    <div class="page">
+    <div class="page wide">
       <div class="spread">
         <span class="eyebrow">{[formatDate(state.tournament.date), state.tournament.venue].filter(Boolean).join(' · ') || 'Live'}</span>
         <span class={`sync${connected ? '' : ' offline'}`}>{connected ? 'live' : 'verbinde …'}</span>
@@ -58,13 +58,14 @@ export function LivePage({ slug }: { slug: string }) {
       <div key={tab + filter} class="step-enter">
         {tab === 'jetzt' && (
           <>
-            {finished && <div class="section stack-lg">{comps.map((c) => <Ranking key={c.id} s={state} compId={c.id} limit={4} />)}</div>}
+            {finished && <div class="section stack-lg cols-auto">{comps.map((c) => <Ranking key={c.id} s={state} compId={c.id} limit={4} />)}</div>}
             {!finished && (
               <section class="section">
                 <h2 class="headline section-title">Läuft gerade</h2>
-                {live.length ? <div class="stack">{live.map((m) => <BigMatch key={m.id} s={state} m={m} />)}</div> : <p class="subhead">Gerade läuft kein Spiel.</p>}
+                {live.length ? <div class="stack cols-auto live-grid">{live.map((m) => <BigMatch key={m.id} s={state} m={m} />)}</div> : <p class="subhead">Gerade läuft kein Spiel.</p>}
               </section>
             )}
+            <div class="cols-2">
             {next.length > 0 && (
               <section class="section">
                 <h2 class="headline section-title">Als Nächstes</h2>
@@ -77,14 +78,15 @@ export function LivePage({ slug }: { slug: string }) {
                 {recent.map((m) => <MatchRow key={m.id} s={state} m={m} />)}
               </section>
             )}
+            </div>
             {state.tournament.ceremony != null && !finished && <p class="caption" style={{ marginTop: '40px' }}>Siegerehrung um <b>{formatTime(state.tournament.ceremony)}</b></p>}
           </>
         )}
         {tab === 'tabellen' && (
-          <div class="section stack-lg">{state.groups.filter((g) => comps.some((c) => c.id === g.competitionId)).map((g) => <StandingsTable key={g.id} s={state} groupId={g.id} />)}</div>
+          <div class="section stack-lg cols-auto">{state.groups.filter((g) => comps.some((c) => c.id === g.competitionId)).map((g) => <StandingsTable key={g.id} s={state} groupId={g.id} />)}</div>
         )}
         {tab === 'endrunde' && (
-          <div class="section stack-lg">
+          <div class="section stack-lg cols-auto">
             {comps.map((c) => (
               <div key={c.id} class="stack-lg">
                 <Bracket s={state} compId={c.id} />
@@ -94,7 +96,7 @@ export function LivePage({ slug }: { slug: string }) {
           </div>
         )}
         {tab === 'plan' && (
-          <div class="section">{state.matches.filter(inFilter).sort((a, b) => a.kickoff - b.kickoff || a.hallId.localeCompare(b.hallId)).map((m) => <MatchRow key={m.id} s={state} m={m} />)}</div>
+          <div class="section grid-rows">{state.matches.filter(inFilter).sort((a, b) => a.kickoff - b.kickoff || a.hallId.localeCompare(b.hallId)).map((m) => <MatchRow key={m.id} s={state} m={m} />)}</div>
         )}
       </div>
     </div>

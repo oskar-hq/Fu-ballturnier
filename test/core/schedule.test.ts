@@ -39,22 +39,25 @@ test('Hin- und Rückspiel: Heimrecht getauscht, 6 Spiele bei 3 Teams', () => {
   }
 });
 
-test('Unmöglichkeit erkannt: 3er-Gruppe mit einfachem Durchgang kann nicht beide Hallen nutzen', () => {
+test('3er-Gruppen mit einfachem Durchgang: kein Abbruch, Hallen-Regel gilt dort nur so gut es geht', () => {
   const def = seedTournament();
-  def.groups[1].mode = 'einfach';
+  for (const g of def.groups) if (g.teamIds.length === 3) g.mode = 'einfach';
   assert.equal(hallCoveragePossible(def.groups[1], 2), false);
   assert.equal(hallCoveragePossible(def.groups[0], 2), true);
-  const problems = precheck(def);
-  assert.equal(problems.length, 1);
-  assert.match(problems[0].message, /3er-Gruppe/);
-  assert.match(problems[0].suggestion ?? '', /Hin- und Rückspiel/);
-  assert.deepEqual(problems[0].fix, { type: 'hin_rueck', groupId: def.groups[1].id });
-  const r = generateSchedule(def);
-  assert.equal(r.ok, false);
-  assert.equal(r.matches.length, 0);
-  // Ohne die Hallen-Regel ist es möglich
-  def.rules.everyHall = false;
   assert.equal(precheck(def).length, 0);
+  const r = generateSchedule(def);
+  assert.equal(r.ok, true, JSON.stringify(r.problems));
+  assert.equal(r.violations.filter((v) => v.severity === 'hart').length, 0);
+  // 4er-Gruppen: alle Teams in beiden Hallen; 3er-Gruppen: höchstens ein Team pro Gruppe nur in einer Halle
+  const hall = r.violations.filter((v) => v.rule === 'halle');
+  for (const v of hall) assert.equal(v.severity, 'weich');
+  for (const g of def.groups) {
+    const missing = hall.filter((v) => g.teamIds.includes(v.teamId!)).length;
+    assert.ok(missing <= (g.teamIds.length === 3 ? 1 : 0), `Gruppe ${g.id}: ${missing} Teams ohne beide Hallen`);
+  }
+  // Vorrunde ist kürzer: 9 + 9 Spiele auf 2 Hallen
+  const groupSlots = new Set(r.matches.filter((m) => m.phase === 'gruppe').map((m) => m.slot)).size;
+  assert.ok(groupSlots <= 10, `Vorrunde braucht ${groupSlots} Zeitfenster`);
 });
 
 test('Seed-Turnier: Generator findet Plan mit 12 Vorrunden-Zeitfenstern (08:30–11:15), alle harten Regeln erfüllt', () => {

@@ -153,6 +153,7 @@ export function AdminPage({ slug }: { slug: string }) {
   const [sheet, setSheet] = useState<SheetName>(null);
   const { me } = useMe();
   const versionRef = useRef(0);
+  const loadedRef = useRef(false);
   const queue = useQueue(`admin:${slug}`, `/api/t/${slug}/ops`, (data) => {
     if (data.state) { setState(data.state); versionRef.current = data.state.version; }
   });
@@ -164,9 +165,11 @@ export function AdminPage({ slug }: { slug: string }) {
       if (s.tournament.status === 'entwurf') { navigate(`/t/${slug}/einrichten/${s.wizardStep}`, true); return; }
       setState(s);
       versionRef.current = s.version;
+      loadedRef.current = true;
     } catch (e: any) {
       if (e.status === 401) navigate(`/anmelden?weiter=${encodeURIComponent(location.pathname)}`, true);
-      else setError(e.message);
+      // Ist schon ein Stand da (z. B. Netz kurz weg beim Nachladen), bleibt die Seite benutzbar.
+      else if (!loadedRef.current) setError(e.message);
     }
   };
   useEffect(() => { load(); }, [slug]);
@@ -198,7 +201,7 @@ export function AdminPage({ slug }: { slug: string }) {
   const anyResult = s.matches.some((m: LiveMatch) => m.status !== 'geplant');
 
   return (
-    <div class="page">
+    <div class="page wide">
       <div class="spread">
         <span class="eyebrow">{state.tournament.name}</span>
         <SyncBadge status={queue.status} count={queue.pending.length} error={queue.lastError} />
@@ -232,9 +235,27 @@ export function AdminPage({ slug }: { slug: string }) {
         <div key={c.matchId} class="notice warn" style={{ marginTop: '16px' }}><div class="headline">Bitte prüfen</div><p style={{ margin: '4px 0 0' }}>{c.message}</p></div>
       ))}
 
-      {s.halls.map((h: any) => <HallCard key={h.id} s={s} hallId={h.id} send={send} onEdit={(m) => setSheet({ edit: m.id })} />)}
-
-      <div class="section">
+      <div class="admin-layout">
+      <div class="admin-main">
+        <div class="halls-grid">
+          {s.halls.map((h: any) => <HallCard key={h.id} s={s} hallId={h.id} send={send} onEdit={(m) => setSheet({ edit: m.id })} />)}
+        </div>
+        {/* Am PC direkt sichtbar statt im Sheet */}
+        <section class="section desktop-only">
+          <h2 class="title-m section-title">Tabellen</h2>
+          <div class="cols-auto">{s.groups.map((g: any) => <StandingsTable key={g.id} s={s} groupId={g.id} />)}</div>
+        </section>
+        <section class="section desktop-only">
+          <h2 class="title-m section-title">Spielplan</h2>
+          <p class="subhead" style={{ marginBottom: '8px' }}>Klick auf ein Spiel, um es einzutragen oder zu korrigieren.</p>
+          <div class="grid-rows">
+            {s.matches.slice().sort((a: LiveMatch, b: LiveMatch) => a.kickoff - b.kickoff || a.hallId.localeCompare(b.hallId)).map((m: LiveMatch) => (
+              <MatchRow key={m.id} s={s} m={m} onClick={() => setSheet({ edit: m.id })} />
+            ))}
+          </div>
+        </section>
+      </div>
+      <aside class="admin-side section">
         <ListRow icon="list" title="Spielplan" subtitle="Alle Spiele, Ergebnisse korrigieren" onClick={() => setSheet('plan')} testId="open-plan" />
         <ListRow icon="table" title="Tabellen" onClick={() => setSheet('tables')} />
         <ListRow icon="trophy" title="Endrunde" onClick={() => setSheet('bracket')} />
@@ -246,6 +267,7 @@ export function AdminPage({ slug }: { slug: string }) {
         <ListRow icon="printer" title="Druckansicht" subtitle="Papier-Backup mit Ergebnisfeldern" href={`/t/${slug}/druck`} />
         {isOwner && !anyResult && <ListRow icon="unlock" title="Plan entsperren" subtitle="Zurück zur Vorschau (nur ohne Ergebnisse)" href={`/t/${slug}/einrichten/9`} />}
         <ListRow icon="list" title="Alle Turniere" href="/turniere" />
+      </aside>
       </div>
 
       {/* ---------------- Sheets ---------------- */}
@@ -264,19 +286,19 @@ export function AdminPage({ slug }: { slug: string }) {
         )}
       </Sheet>
 
-      <Sheet open={sheet === 'plan'} onClose={() => setSheet(null)} label="Spielplan">
+      <Sheet open={sheet === 'plan'} onClose={() => setSheet(null)} label="Spielplan" wide>
         <PageTitle title="Spielplan" sub="Tippe ein Spiel an, um es einzutragen oder zu korrigieren." />
         {s.matches.slice().sort((a: LiveMatch, b: LiveMatch) => a.kickoff - b.kickoff || a.hallId.localeCompare(b.hallId)).map((m: LiveMatch) => (
           <MatchRow key={m.id} s={s} m={m} onClick={() => setSheet({ edit: m.id })} />
         ))}
       </Sheet>
 
-      <Sheet open={sheet === 'tables'} onClose={() => setSheet(null)} label="Tabellen">
+      <Sheet open={sheet === 'tables'} onClose={() => setSheet(null)} label="Tabellen" wide>
         <PageTitle title="Tabellen" />
-        <div class="stack-lg">{s.groups.map((g: any) => <StandingsTable key={g.id} s={s} groupId={g.id} />)}</div>
+        <div class="stack-lg cols-auto">{s.groups.map((g: any) => <StandingsTable key={g.id} s={s} groupId={g.id} />)}</div>
       </Sheet>
 
-      <Sheet open={sheet === 'bracket'} onClose={() => setSheet(null)} label="Endrunde">
+      <Sheet open={sheet === 'bracket'} onClose={() => setSheet(null)} label="Endrunde" wide>
         <PageTitle title="Endrunde" />
         <div class="stack-lg">{s.competitions.map((c: any) => <Bracket key={c.id} s={s} compId={c.id} />)}</div>
       </Sheet>
@@ -319,7 +341,7 @@ export function AdminPage({ slug }: { slug: string }) {
         <Helpers state={state} slug={slug} onState={setState} />
       </Sheet>
 
-      <BottomBar>
+      <BottomBar class="mobile-only">
         <button class="cta ink full" onClick={() => setSheet('plan')}><span>Spielplan</span><Icon name="list" size={18} /></button>
         <button class="cta ink full" onClick={() => navigate(`/t/${slug}/live`)}><span>Live</span><Icon name="phone" size={18} /></button>
       </BottomBar>

@@ -77,10 +77,10 @@ export function Wizard({ slug, step: stepParam }: { slug: string; step: string }
     navigate(`/t/${slug}/einrichten/${n}`);
   };
 
-  const canNext = validStep(step, data);
+  const canNext = validStep(step, data, state);
   const props = { data, setData, cfg, setCfg, state, setState, slug, reload: load, save };
   return (
-    <div class={`page${step === 9 ? ' wide' : ''}`}>
+    <div class={`page${step === 9 || step === 6 ? ' wide' : ''}`}>
       <div key={step} class="step-enter">
         <div class="eyebrow" style={{ marginBottom: '8px' }}>Schritt {step} von 10 · {STEPS[step - 1]}</div>
         {step === 1 && <StepInfo {...props} />}
@@ -104,7 +104,7 @@ export function Wizard({ slug, step: stepParam }: { slug: string; step: string }
   );
 }
 
-function validStep(step: number, d: any): boolean {
+function validStep(step: number, d: any, st?: any): boolean {
   const c = d.config;
   switch (step) {
     case 1: return !!d.name.trim();
@@ -118,7 +118,7 @@ function validStep(step: number, d: any): boolean {
       return gs.length > 0 && gs.every((g: any) => g.teamIds.length >= 2) && teams.every((t: any) => gs.some((g: any) => g.teamIds.includes(t.id)));
     });
     case 7: return c.competitions.every((comp: Competition) => { try { buildKoStructure(comp, c.groups); return true; } catch { return false; } });
-    case 9: return true;
+    case 9: return (st?.draft?.matches?.length ?? 0) > 0;
     default: return true;
   }
 }
@@ -380,11 +380,7 @@ function StepGroups({ cfg, setCfg }: StepProps) {
               </div>
               {n > 1 && <p class="caption" style={{ marginTop: '8px' }}>{plural(gamesPerTeam(g), 'Spiel', 'Spiele')} pro Team</p>}
               {singleTriangle && (
-                <div class="notice blue" style={{ marginTop: '12px', padding: '12px 14px' }}>
-                  <div class="headline" style={{ fontSize: '15px' }}>Tipp: Hin- und Rückspiel</div>
-                  <p class="caption" style={{ color: 'var(--link)' }}>In einer 3er-Gruppe hat jedes Team bei einfachem Durchgang nur 2 Spiele. Damit jedes Team in beiden Hallen spielt, bräuchte jedes Team seine zwei Spiele in verschiedenen Hallen – bei drei Spielen im Dreieck geht das nicht. Mit Rückspiel hat jedes Team 4 Spiele.</p>
-                  <button class="text-btn" style={{ fontSize: '15px' }} onClick={() => setGroups(groups.map((x) => (x.id === g.id ? { ...x, mode: 'hin_rueck' } : x)))}>Hin- und Rückspiel verwenden</button>
-                </div>
+                <p class="caption" style={{ marginTop: '4px' }}>Einfacher Durchgang: nicht jedes Team kommt in jede Halle. Der Plan verteilt es so gut es geht.</p>
               )}
             </div>
           );
@@ -446,7 +442,7 @@ function StepRules({ cfg, setCfg }: StepProps) {
   return (
     <>
       <PageTitle title="Nach welchen Regeln planen wir?" sub="Harte Regeln hält der Spielplan immer ein. Weiche Regeln erfüllt er so oft wie möglich." />
-      <SettingRow title="Jedes Team in jeder Halle" tag="hart" sub="Jedes Team spielt mindestens einmal in jeder Halle." on={r.everyHall} onChange={(v) => set({ everyHall: v })} />
+      <SettingRow title="Jedes Team in jeder Halle" tag="hart" sub="Jedes Team spielt mindestens einmal in jeder Halle. In 3er-Gruppen mit einfachem Durchgang nur soweit möglich." on={r.everyHall} onChange={(v) => set({ everyHall: v })} />
       <SettingRow title="Pause zwischen zwei Spielen" tag="hart" sub="Kein Team spielt zwei Zeitfenster direkt hintereinander." on={r.noBackToBack} onChange={(v) => set({ noBackToBack: v })} />
       <SettingRow title="Freies Fenster vor der Endrunde" tag="hart" sub="Zwischen letztem Gruppenspiel und Halbfinale eines Wettbewerbs bleibt ein Zeitfenster frei – Zeit zum Auswerten." on={r.bufferBeforeKo} onChange={(v) => set({ bufferBeforeKo: v })} />
       <SettingRow title="Wettbewerbe abwechseln" tag="weich" sub="In jeder Halle wechseln sich die Wettbewerbe möglichst oft ab." on={r.alternateCompetitions} onChange={(v) => set({ alternateCompetitions: v })} />
@@ -469,7 +465,7 @@ function StepPreview({ state, setState, slug, setData, data }: StepProps) {
     catch (e) { toast((e as Error).message, true); }
     finally { setBusy(false); }
   };
-  useEffect(() => { if (!draft && !started.current) { started.current = true; generate(); } }, []);
+  useEffect(() => { if ((!draft || !draft.matches?.length) && !started.current) { started.current = true; generate(); } }, []);
 
   const swap = async (a: { slot: number; hallId: string }, b: { slot: number; hallId: string }) => {
     if (a.slot === b.slot && a.hallId === b.hallId) return;
@@ -514,7 +510,7 @@ function StepPreview({ state, setState, slug, setData, data }: StepProps) {
 
   return (
     <>
-      <PageTitle title="Dein Spielplan" sub="Tippe zwei Spiele nacheinander an (oder ziehe eins auf das andere), um sie zu tauschen. Jeder Tausch wird gegen die Regeln geprüft." />
+      <PageTitle title="Dein Spielplan" sub="Klicke zwei Spiele nacheinander an oder ziehe eins auf das andere, um sie zu tauschen. Jeder Tausch wird gegen die Regeln geprüft." />
       {busy && <p class="subhead">Spielplan wird berechnet …</p>}
       {draft && draft.problems?.length > 0 && (
         <div class="stack" style={{ marginBottom: '32px' }}>
@@ -537,6 +533,12 @@ function StepPreview({ state, setState, slug, setData, data }: StepProps) {
               {soft.length > 0 && ` · ${plural(soft.length, 'Hinweis', 'Hinweise')} zu weichen Regeln`}
             </p>
             {hard.map((v: any, i: number) => <p key={i} class="caption" style={{ color: 'var(--accent)', marginTop: '4px' }}>{v.message}</p>)}
+            {soft.length > 0 && (
+              <details style={{ marginTop: '8px' }}>
+                <summary class="caption" style={{ cursor: 'pointer' }}>Hinweise anzeigen</summary>
+                {soft.map((v: any, i: number) => <p key={i} class="caption" style={{ marginTop: '4px' }}>{v.message}</p>)}
+              </details>
+            )}
           </div>
           <div class="grid-plan" style={{ gridTemplateColumns: `56px repeat(${halls.length}, minmax(0, 1fr))` }} data-testid="plan-grid">
             <span />

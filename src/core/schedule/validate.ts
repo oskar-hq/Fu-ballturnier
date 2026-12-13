@@ -1,7 +1,8 @@
 // Prüft einen Spielplan gegen die Regeln. Wird nach dem Generieren und nach jedem Tausch aufgerufen.
 
 import { maxSlots } from '../time.ts';
-import type { Id, Match, Rules, TournamentDef } from '../types.ts';
+import type { Group, Id, Match, Rules, TournamentDef } from '../types.ts';
+import { relaxedHallTeams } from './coverage.ts';
 
 export type Severity = 'hart' | 'weich';
 
@@ -26,7 +27,7 @@ export function koDepth(label: string | null): number {
   return 3;
 }
 
-export function validatePlan(matches: PlanMatch[], def: Pick<TournamentDef, 'teams' | 'halls' | 'rules' | 'time' | 'competitions'>): Violation[] {
+export function validatePlan(matches: PlanMatch[], def: Pick<TournamentDef, 'teams' | 'halls' | 'rules' | 'time' | 'competitions'> & { groups?: Group[] }): Violation[] {
   const v: Violation[] = [];
   const rules: Rules = def.rules;
   const teamName = (id: Id) => def.teams.find((t) => t.id === id)?.name ?? id;
@@ -65,16 +66,20 @@ export function validatePlan(matches: PlanMatch[], def: Pick<TournamentDef, 'tea
 
   // 3. Jedes Team in jeder Halle (Vorrunde)
   if (rules.everyHall && def.halls.length > 1) {
+    const relaxed = relaxedHallTeams(def.groups ?? [], def.halls.length);
     for (const t of def.teams) {
       const own = group.filter((m) => m.homeTeamId === t.id || m.awayTeamId === t.id);
       if (own.length === 0) continue;
       const used = new Set(own.map((m) => m.hallId));
       const missing = def.halls.filter((h) => !used.has(h.id));
       if (missing.length) {
+        const soft = relaxed.has(t.id);
         v.push({
           rule: 'halle',
-          severity: 'hart',
-          message: `${t.name} spielt nie in: ${missing.map((h) => h.name).join(', ')}.`,
+          severity: soft ? 'weich' : 'hart',
+          message: soft
+            ? `${t.name} spielt nicht in: ${missing.map((h) => h.name).join(', ')} (bei 3er-Gruppe mit einfachem Durchgang nicht für alle Teams möglich).`
+            : `${t.name} spielt nie in: ${missing.map((h) => h.name).join(', ')}.`,
           matchIds: own.map((m) => m.id),
           teamId: t.id,
         });

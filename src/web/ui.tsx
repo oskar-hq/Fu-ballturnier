@@ -50,9 +50,9 @@ export function Icon({ name, size = 20, stroke = 2 }: { name: keyof typeof paths
 }
 
 // ---------------------------------------------------------------- Bottom-Bar, Zurück, CTA
-export function BottomBar({ children }: { children: ComponentChildren }) {
+export function BottomBar({ children, class: cls }: { children: ComponentChildren; class?: string }) {
   return (
-    <div class="bottom-bar">
+    <div class={`bottom-bar${cls ? ` ${cls}` : ''}`}>
       <div class="bottom-bar-inner">{children}</div>
     </div>
   );
@@ -84,7 +84,7 @@ export function Cta({ label, onClick, disabled, icon = 'chevronRight', ink, full
 }
 
 // ---------------------------------------------------------------- Sheet (von unten, ziehbar)
-export function Sheet({ open, onClose, children, label }: { open: boolean; onClose: () => void; children: ComponentChildren; label?: string }) {
+export function Sheet({ open, onClose, children, label, wide }: { open: boolean; onClose: () => void; children: ComponentChildren; label?: string; wide?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const [closing, setClosing] = useState(false);
   const drag = useRef<{ y0: number; t0: number; dy: number } | null>(null);
@@ -130,7 +130,8 @@ export function Sheet({ open, onClose, children, label }: { open: boolean; onClo
   return (
     <>
       <div class={`sheet-backdrop${closing ? ' closing' : ''}`} onClick={close} />
-      <div ref={ref} class={`sheet${closing ? ' closing' : ''}`} role="dialog" aria-modal="true" aria-label={label}>
+      <div ref={ref} class={`sheet${wide ? ' wide-sheet' : ''}${closing ? ' closing' : ''}`} role="dialog" aria-modal="true" aria-label={label}>
+        <button class="sheet-close" onClick={close} aria-label="Schließen"><Icon name="x" size={18} /></button>
         <div class="grabber-zone" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
           <div class="grabber" />
         </div>

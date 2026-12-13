@@ -8,6 +8,8 @@ import { maxSlots, slotStart } from '../time.ts';
 import type { Group, Id, Match, Rules, TournamentDef } from '../types.ts';
 import { gamesPerTeam, groupPairings, type Pairing } from './pairings.ts';
 import { hardViolations, validatePlan, type Violation } from './validate.ts';
+import { popcount, relaxedHallTeams } from './coverage.ts';
+export { hallCoveragePossible, relaxedHallTeams } from './coverage.ts';
 
 export interface Problem {
   /** Klare Erklärung, warum es nicht geht */
@@ -38,45 +40,6 @@ export interface GenerateOptions {
 // ---------------------------------------------------------------------------
 // Vorab-Prüfungen mit Erklärung
 
-/** Gibt es eine Hallenverteilung der Gruppenspiele, bei der jedes Team jede Halle nutzt? (Zeit ignoriert) */
-export function hallCoveragePossible(group: Group, hallCount: number): boolean {
-  if (hallCount <= 1) return true;
-  if (gamesPerTeam(group) < hallCount) return false;
-  const games = groupPairings(group);
-  if (games.length > 20) return true; // große Gruppen: praktisch immer möglich
-  const used = new Map<Id, number>();
-  for (const t of group.teamIds) used.set(t, 0);
-  const remaining = new Map<Id, number>();
-  for (const t of group.teamIds) remaining.set(t, gamesPerTeam(group));
-  const full = (1 << hallCount) - 1;
-  const rec = (i: number): boolean => {
-    if (i === games.length) return group.teamIds.every((t) => used.get(t) === full);
-    const g = games[i];
-    for (let h = 0; h < hallCount; h++) {
-      const uh = used.get(g.home)!;
-      const ua = used.get(g.away)!;
-      used.set(g.home, uh | (1 << h));
-      used.set(g.away, ua | (1 << h));
-      remaining.set(g.home, remaining.get(g.home)! - 1);
-      remaining.set(g.away, remaining.get(g.away)! - 1);
-      const ok = [g.home, g.away].every((t) => popcount(full & ~used.get(t)!) <= remaining.get(t)!);
-      if (ok && rec(i + 1)) return true;
-      used.set(g.home, uh);
-      used.set(g.away, ua);
-      remaining.set(g.home, remaining.get(g.home)! + 1);
-      remaining.set(g.away, remaining.get(g.away)! + 1);
-    }
-    return false;
-  };
-  return rec(0);
-}
-
-function popcount(x: number): number {
-  let c = 0;
-  while (x) { c += x & 1; x >>= 1; }
-  return c;
-}
-
 export function precheck(def: TournamentDef): Problem[] {
   const problems: Problem[] = [];
   const H = def.halls.length;
@@ -88,22 +51,8 @@ export function precheck(def: TournamentDef): Problem[] {
       problems.push({ message: `${label} hat weniger als zwei Teams.` });
       continue;
     }
-    if (def.rules.everyHall && H > 1 && !hallCoveragePossible(g, H)) {
-      const n = g.teamIds.length;
-      const k = gamesPerTeam(g);
-      let message = `${label}: Nicht jedes Team kann in jeder Halle spielen. Jedes Team hat nur ${k} Spiel${k === 1 ? '' : 'e'}.`;
-      if (n === 3 && g.mode === 'einfach' && H === 2) {
-        message =
-          `${label}: In einer 3er-Gruppe mit einfachem Durchgang gibt es nur 3 Spiele, jedes Team hat 2 davon. ` +
-          `Damit jedes Team je einmal in beiden Hallen spielt, müssten die zwei Spiele jedes Teams in verschiedenen Hallen liegen – ` +
-          `bei 3 Spielen, die sich im Dreieck gegenseitig berühren, geht das mit 2 Hallen mathematisch nicht.`;
-      }
-      problems.push({
-        message,
-        suggestion: g.mode === 'einfach' ? 'Spiele diese Gruppe mit Hin- und Rückspiel – dann hat jedes Team 4 Spiele und kann beide Hallen nutzen.' : 'Schalte die Regel „jedes Team in jeder Halle“ aus.',
-        fix: g.mode === 'einfach' ? { type: 'hin_rueck', groupId: g.id } : { type: 'regel_aus', rule: 'everyHall' },
-      });
-    }
+    // „Jedes Team in jeder Halle“ gilt für Gruppen, in denen das rechnerisch nicht geht
+    // (z. B. 3er-Gruppe mit einfachem Durchgang), nur so gut es geht – kein Abbruch.
   }
   return problems;
 }
@@ -175,6 +124,8 @@ interface SearchInput {
   deadline: number[]; // je Wettbewerb: letztes erlaubtes Zeitfenster
   rules: Rules;
   compCount: number;
+  /** Teams, für die die Hallen-Regel nur weich gilt */
+  relaxed: Set<Id>;
 }
 
 interface SearchResult {
@@ -217,6 +168,7 @@ function search(inp: SearchInput, nodeBudget: number, deadlineAt: number, seed: 
   const groupRemaining = groupIds.map((id) => games.filter((g) => g.groupId === id).length);
   const groupLast = groupIds.map(() => -10);
   const fullHalls = (1 << H) - 1;
+  const hardHalls = inp.teams.map((t) => !inp.relaxed.has(t));
   const rnd = mulberry32(seed);
   const jitter = games.map(() => rnd());
   let empties = cellsN - games.length;
@@ -243,7 +195,7 @@ function search(inp: SearchInput, nodeBudget: number, deadlineAt: number, seed: 
     }
     for (let t = 0; t < T; t++) {
       const r = teamRemaining[t];
-      if (rules.everyHall && H > 1 && popcount(fullHalls & ~teamHalls[t]) > r) return false;
+      if (rules.everyHall && H > 1 && hardHalls[t] && popcount(fullHalls & ~teamHalls[t]) > r) return false;
       if (!r) continue;
       const dl = inp.deadline[teamComp[t]];
       // frühestes mögliches nächstes Zeitfenster für das Team
@@ -403,7 +355,7 @@ export function generateSchedule(def: TournamentDef, opts: GenerateOptions = {})
       if (first == null) return G - 1;
       return Math.min(G - 1, first - 1 - (def.rules.bufferBeforeKo ? 1 : 0));
     });
-    const input: SearchInput = { games, teams, H, G, deadline, rules: def.rules, compCount: def.competitions.length };
+    const input: SearchInput = { games, teams, H, G, deadline, rules: def.rules, compCount: def.competitions.length, relaxed: relaxedHallTeams(def.groups, H) };
 
     // Neustarts mit wachsendem Budget und unterschiedlicher (deterministischer) Reihenfolge
     let best: SearchResult | null = null;

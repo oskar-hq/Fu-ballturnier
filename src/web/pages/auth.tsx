@@ -24,7 +24,7 @@ export function Landing() {
   const { me } = useMe();
   useEffect(() => { if (me) navigate('/turniere', true); }, [me]);
   return (
-    <div class="page step-enter">
+    <div class="page narrow step-enter">
       <span class="eyebrow">Turnierplaner</span>
       <h1 class="display" style={{ marginTop: '8px' }}>Dein Turnier. Live auf jedem Handy.</h1>
       <p class="subhead" style={{ marginTop: '20px', fontSize: '17px', lineHeight: '24px' }}>
@@ -74,7 +74,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
 
   const valid = /\S+@\S+\.\S+/.test(email) && password.length >= (mode === 'register' ? 8 : 1);
   return (
-    <form class="page step-enter" onSubmit={submit}>
+    <form class="page narrow step-enter" onSubmit={submit}>
       <PageTitle
         eyebrow="Turnierplaner"
         title={mode === 'login' ? 'Willkommen zurück' : 'Erstelle deinen Account'}

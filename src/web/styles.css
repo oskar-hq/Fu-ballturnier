@@ -39,6 +39,7 @@
   --ease-snappy: cubic-bezier(0.2, 0.9, 0.3, 1.05);
 
   --page-x: 32px;
+  --content-max: 640px;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --comp: #000;
 }
@@ -82,12 +83,13 @@ h1, h2, h3 { margin: 0; }
 
 /* ---------- Layout ---------- */
 .page {
-  max-width: 640px;
+  max-width: var(--content-max);
   margin: 0 auto;
   padding: 56px var(--page-x) calc(140px + var(--safe-bottom));
   min-height: 100dvh;
 }
-.page.wide { max-width: 1120px; }
+.page.wide { --content-max: 1120px; }
+.page.narrow { --content-max: 520px; }
 .page-title { margin-bottom: 40px; }
 .page-title .eyebrow { margin-bottom: 8px; display: block; }
 .stack > * + * { margin-top: 16px; }
@@ -106,7 +108,7 @@ h1, h2, h3 { margin: 0; }
   background: linear-gradient(rgba(255, 255, 255, 0), #fff 40%);
   pointer-events: none;
 }
-.bottom-bar-inner { max-width: 640px; margin: 0 auto; display: flex; gap: 12px; align-items: flex-end; }
+.bottom-bar-inner { max-width: calc(var(--content-max) - 2 * var(--page-x)); margin: 0 auto; display: flex; gap: 12px; align-items: flex-end; }
 .bottom-bar-inner > * { pointer-events: auto; }
 .back-btn {
   width: 56px; height: 56px; border-radius: var(--radius-md); background: #fff; box-shadow: var(--shadow-back);
@@ -212,6 +214,8 @@ h1, h2, h3 { margin: 0; }
 .sheet-backdrop.closing { opacity: 0; transition: opacity 300ms; }
 .grabber { position: absolute; top: 16px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: #d9dce0; cursor: grab; }
 .grabber-zone { position: absolute; top: 0; left: 0; right: 0; height: 40px; cursor: grab; touch-action: none; }
+.sheet .bottom-bar-inner { max-width: none; }
+.sheet-close { display: none; }
 .sheet .bottom-bar { position: sticky; bottom: calc(-120px - var(--safe-bottom)); margin: 32px calc(-1 * var(--page-x)) calc(-120px - var(--safe-bottom)); }
 @keyframes sheet-in { from { transform: translateY(100%); } }
 @keyframes fade-in { from { opacity: 0; } }
@@ -348,6 +352,69 @@ h1, h2, h3 { margin: 0; }
 .podium .step .place { font-size: 5vw; line-height: 1.1; font-weight: 800; letter-spacing: -0.04em; margin-bottom: 1.5vh; }
 .podium .step .who { font-size: 2.2vw; font-weight: 700; line-height: 1.2; overflow-wrap: break-word; }
 
+/* ---------- Spalten-Hilfen (greifen erst auf breiten Bildschirmen) ---------- */
+.desktop-only { display: none; }
+.halls-grid > .section:first-child { margin-top: 40px; }
+
+/* ---------- PC / breite Bildschirme (Hauptnutzung) ---------- */
+@media (min-width: 1024px) {
+  :root { --page-x: 48px; --content-max: 920px; }
+  .page { padding-top: 48px; }
+  .page.wide { --content-max: 1360px; }
+  .page.narrow { --content-max: 520px; }
+  .desktop-only { display: block; }
+  .cta { min-width: 280px; }
+  .mobile-only { display: none !important; }
+
+  /* Sheets werden zu Seitenpanels von rechts */
+  .sheet {
+    top: 0; bottom: 0; left: auto; right: 0; width: min(640px, 92vw); max-width: none; max-height: none; height: 100dvh;
+    border-radius: var(--radius-lg) 0 0 var(--radius-lg); padding: 40px 40px 120px; animation-name: panel-in; box-shadow: -12px 0 40px rgba(0, 0, 0, 0.08);
+  }
+  .sheet.closing { transform: translateX(100%) !important; }
+  .sheet.wide-sheet { width: min(960px, 94vw); }
+  .grabber-zone, .grabber { display: none; }
+  .sheet-close {
+    display: grid; place-items: center; position: absolute; top: 20px; right: 20px; width: 40px; height: 40px; border-radius: 50%;
+    background: var(--surface-sunken); color: var(--text-primary); z-index: 2;
+  }
+  .sheet .bottom-bar { margin-left: -40px; margin-right: -40px; padding-left: 40px; padding-right: 40px; }
+
+  /* Mehrspaltige Raster */
+  .cols-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 48px; align-items: start; }
+  .cols-auto { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 40px 48px; align-items: start; }
+  .cols-auto.stack-lg > * + * { margin-top: 0; }
+  .grid-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 48px; }
+
+  /* Turnierleitung: Hallen nebeneinander, Aktionen als Seitenleiste */
+  .admin-layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 56px; align-items: start; margin-top: 8px; }
+  .admin-side { position: sticky; top: 24px; }
+  .admin-side .list-row { min-height: 52px; padding: 12px 0; }
+  .admin-side .list-row .icon-circle { margin-right: 16px; }
+  .halls-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 24px; }
+  .halls-grid > .section { margin-top: 32px; }
+  .halls-grid > .section:first-child { margin-top: 32px; }
+
+  .bracket { gap: 24px; }
+  .grid-plan .gp-cell { min-height: 72px; font-size: 15px; line-height: 20px; }
+}
+
+/* Maus: Hover-Zustände, damit klar ist, was klickbar ist */
+@media (hover: hover) and (pointer: fine) {
+  .list-row:hover, .mrow.pressable:hover { background: var(--surface-sunken); box-shadow: 0 0 0 8px var(--surface-sunken); }
+  .mrow.pressable { border-radius: var(--radius-sm); transition: background-color 120ms, box-shadow 120ms; }
+  .chip:not(.active):hover { color: var(--text-primary); }
+  .top-tabs button:not(.active):hover { color: var(--text-primary); }
+  .btn:not(:disabled):hover { opacity: 0.88; }
+  .cta:not(:disabled):hover { box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14), 0 2px 6px rgba(0, 0, 0, 0.06); }
+  .round-btn:not(:disabled):hover { background: #e7eaee; }
+  .round-btn.plus:not(:disabled):hover { background: #2a2a2a; }
+  .gp-cell:not(.empty):hover { box-shadow: 0 0 0 2px var(--text-disabled); }
+  .back-btn:hover { box-shadow: 0 8px 28px rgba(0, 0, 0, 0.12); }
+  .sheet-close:hover { background: #e7eaee; }
+}
+@keyframes panel-in { from { transform: translateX(100%); } }
+
 /* ---------- Druck ---------- */
 .print-only { display: none; }
 @media print {
@@ -373,7 +440,13 @@ h1, h2, h3 { margin: 0; }
   *, *::before, *::after { animation-duration: 150ms !important; animation-delay: 0ms !important; transition-duration: 150ms !important; }
   .step-enter, .stagger > *, .beamer-body { animation-name: fade-in !important; }
   .sheet { animation-name: fade-in !important; }
+  .sheet.closing { transform: none !important; opacity: 0; }
   .toast { animation-name: fade-in !important; }
   .odo-col { transition: none !important; }
   .pressable:active, .btn:active, .cta:active, .round-btn:active { transform: none !important; }
+}
+@media (min-width: 1024px) {
+  .stack.cols-auto > * + * { margin-top: 0; }
+  .live-grid { gap: 24px; }
+  .admin-side.section { margin-top: 32px; }
 }

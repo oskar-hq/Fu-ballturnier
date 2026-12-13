@@ -78,15 +78,17 @@ test('Onboarding bis Festschreiben; Entwurf ist nicht öffentlich', async () => 
   const put = await c.put(`/api/t/${slug}/setup`, { name: 'Schulturnier 2027', date: '2027-02-12', venue: 'Sporthalle', step: 2 });
   assert.equal(put.data.wizardStep, 2);
   await c.post(`/api/t/${slug}/example`);
-  // 3er-Gruppe einfach → Unmöglichkeit mit Vorschlag
+  // 3er-Gruppe einfach → trotzdem ein Plan; Hallen-Regel dort nur als Hinweis
   const st = (await c.get(`/api/t/${slug}`)).data;
   const cfg = structuredClone(st.config);
   cfg.groups[1].mode = 'einfach';
   await c.put(`/api/t/${slug}/setup`, { config: cfg, step: 9 });
-  const imp = await c.post(`/api/t/${slug}/generate`);
-  assert.equal(imp.data.draft.ok, false);
-  assert.equal(imp.data.draft.problems[0].fix.type, 'hin_rueck');
-  // Lösung anwenden
+  const single = await c.post(`/api/t/${slug}/generate`);
+  assert.equal(single.data.draft.ok, true);
+  assert.equal(single.data.draft.problems.length, 0);
+  assert.ok(single.data.draft.matches.length > 0);
+  assert.ok(single.data.draft.violations.filter((v: any) => v.rule === 'halle').every((v: any) => v.severity === 'weich'));
+  // Zurück auf Hin & Rück (wie im Beispiel)
   cfg.groups[1].mode = 'hin_rueck';
   await c.put(`/api/t/${slug}/setup`, { config: cfg, step: 9 });
   const gen = await c.post(`/api/t/${slug}/generate`);

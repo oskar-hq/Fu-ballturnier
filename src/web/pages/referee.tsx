@@ -15,7 +15,7 @@ export function RefereePage({ token }: { token: string }) {
   const queue = useQueue(`schiri:${token}`, `/api/s/${token}/ops`, (d) => { if (d.state) { setState(d.state); versionRef.current = d.state.version; } });
   useTitle(state ? `Schiri · ${state.hallName}` : 'Schiri');
 
-  const load = () => get(`/api/s/${token}`).then((s) => { setState(s); versionRef.current = s.version; }).catch((e) => setError(e.message));
+  const load = () => get(`/api/s/${token}`).then((s) => { setState(s); versionRef.current = s.version; }).catch((e) => { if (!versionRef.current) setError(e.message); });
   useEffect(() => { load(); }, [token]);
   useEffect(() => {
     if (!state) return;
