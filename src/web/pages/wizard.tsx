@@ -467,14 +467,24 @@ function StepPreview({ state, setState, slug, setData, data }: StepProps) {
   };
   useEffect(() => { if ((!draft || !draft.matches?.length) && !started.current) { started.current = true; generate(); } }, []);
 
-  const swap = async (a: { slot: number; hallId: string }, b: { slot: number; hallId: string }) => {
-    if (a.slot === b.slot && a.hallId === b.hallId) return;
+  const [dropMode, setDropMode] = useState<'move' | 'swap'>('move');
+  const edit = async (op: any, done: string) => {
     try {
-      const s = await post(`/api/t/${slug}/plan/swap`, { a, b });
+      const s = await post(`/api/t/${slug}/plan/edit`, op);
       setState(s);
       haptic();
-      toast(s.draft.ok ? 'Getauscht – alle harten Regeln erfüllt' : 'Getauscht – Regelverstoß markiert', !s.draft.ok);
+      toast(s.draft.ok ? `${done} – alle harten Regeln erfüllt` : `${done} – Regelverstoß markiert`, !s.draft.ok);
     } catch (e) { toast((e as Error).message, true); }
+  };
+  const swap = (a: { slot: number; hallId: string }, b: { slot: number; hallId: string }) => {
+    if (a.slot === b.slot && a.hallId === b.hallId) return;
+    if (!matches.some((x: any) => x.slot === a.slot && x.hallId === a.hallId) && !matches.some((x: any) => x.slot === b.slot && x.hallId === b.hallId)) return;
+    if (dropMode === 'swap') edit({ type: 'swap', a, b }, 'Getauscht');
+    else {
+      // Leeres Startfeld? Dann ist das Ziel das bewegte Spiel – Richtung umdrehen
+      const fromHas = matches.some((x: any) => x.slot === a.slot && x.hallId === a.hallId);
+      edit(fromHas ? { type: 'move', from: a, to: b } : { type: 'move', from: b, to: a }, 'Verschoben');
+    }
   };
 
   const applyFix = async (fix: any) => {
@@ -496,6 +506,9 @@ function StepPreview({ state, setState, slug, setData, data }: StepProps) {
   const s = { ...state, teams: state.config.teams, competitions: state.config.competitions, groups: state.config.groups, halls };
   const matches = draft?.matches ?? [];
   const lastSlot = matches.length ? Math.max(...matches.map((m: any) => m.slot)) : -1;
+  const rows = lastSlot + 3; // zwei freie Zeilen am Ende, damit Spiele nach hinten wandern können
+  const firstKo = matches.filter((m: any) => m.phase === 'ko').reduce((a: number, m: any) => Math.min(a, m.slot), Infinity);
+  const endTooEarly = (draft?.violations ?? []).some((v: any) => v.rule === 'ende' && v.severity === 'hart');
   const bad = new Set<string>((draft?.violations ?? []).filter((v: any) => v.severity === 'hart').flatMap((v: any) => v.matchIds));
   const hard = (draft?.violations ?? []).filter((v: any) => v.severity === 'hart');
   const soft = (draft?.violations ?? []).filter((v: any) => v.severity === 'weich');
@@ -510,7 +523,7 @@ function StepPreview({ state, setState, slug, setData, data }: StepProps) {
 
   return (
     <>
-      <PageTitle title="Dein Spielplan" sub="Klicke zwei Spiele nacheinander an oder ziehe eins auf das andere, um sie zu tauschen. Jeder Tausch wird gegen die Regeln geprüft." />
+      <PageTitle title="Dein Spielplan" sub="Zieh ein Spiel auf ein anderes Feld (oder klick erst das Spiel, dann das Ziel). Mit „+ Pause“ links fügst du vor einer Uhrzeit eine freie Zeile ein. Jede Änderung wird sofort gegen die Regeln geprüft – z. B. dass kein Team gleichzeitig in beiden Hallen spielt." />
       {busy && <p class="subhead">Spielplan wird berechnet …</p>}
       {draft && draft.problems?.length > 0 && (
         <div class="stack" style={{ marginBottom: '32px' }}>
@@ -533,6 +546,11 @@ function StepPreview({ state, setState, slug, setData, data }: StepProps) {
               {soft.length > 0 && ` · ${plural(soft.length, 'Hinweis', 'Hinweise')} zu weichen Regeln`}
             </p>
             {hard.map((v: any, i: number) => <p key={i} class="caption" style={{ color: 'var(--accent)', marginTop: '4px' }}>{v.message}</p>)}
+            {endTooEarly && (
+              <button class="btn small" style={{ marginTop: '12px' }} onClick={() => edit({ type: 'fitEnd' }, 'Spätestes Ende angepasst')} data-testid="fit-end">
+                <span>Spätestes Ende auf {formatTime(slotStart(state.config.time, lastSlot) + state.config.time.matchMinutes)} setzen</span><Icon name="check" size={16} />
+              </button>
+            )}
             {soft.length > 0 && (
               <details style={{ marginTop: '8px' }}>
                 <summary class="caption" style={{ cursor: 'pointer' }}>Hinweise anzeigen</summary>
@@ -540,12 +558,33 @@ function StepPreview({ state, setState, slug, setData, data }: StepProps) {
               </details>
             )}
           </div>
-          <div class="grid-plan" style={{ gridTemplateColumns: `56px repeat(${halls.length}, minmax(0, 1fr))` }} data-testid="plan-grid">
+          <div class="plan-tools">
+            <div class="row" style={{ gap: '12px' }}>
+              <span class="subhead">Beim Ablegen</span>
+              <div class="chips" data-testid="drop-mode">
+                <button class={`chip${dropMode === 'move' ? ' active' : ''}`} onClick={() => setDropMode('move')}>Einschieben</button>
+                <button class={`chip${dropMode === 'swap' ? ' active' : ''}`} onClick={() => setDropMode('swap')}>Tauschen</button>
+              </div>
+            </div>
+            {Number.isFinite(firstKo) && (
+              <button class="btn light small" onClick={() => edit({ type: 'insertSlot', slot: firstKo }, 'Pause eingefügt')} data-testid="pause-before-ko">
+                <span>Pause vor der Endrunde (+{state.config.time.matchMinutes + state.config.time.breakMinutes} Min.)</span><Icon name="plus" size={16} />
+              </button>
+            )}
+          </div>
+          <div class="grid-plan" style={{ gridTemplateColumns: `72px repeat(${halls.length}, minmax(0, 1fr))` }} data-testid="plan-grid">
             <span />
             {halls.map((h: any) => <span key={h.id} class="subhead" style={{ fontWeight: 700 }}>{h.name}</span>)}
-            {Array.from({ length: lastSlot + 1 }, (_, slot) => (
+            {Array.from({ length: rows }, (_, slot) => {
+              const emptyRow = !matches.some((m: any) => m.slot === slot);
+              return (
               <>
-                <span class="gp-time" key={`t${slot}`}>{formatTime(slotStart(state.config.time, slot))}</span>
+                <span class="gp-time" key={`t${slot}`}>
+                  <span>{formatTime(slotStart(state.config.time, slot))}</span>
+                  {slot <= lastSlot && (emptyRow
+                    ? <button class="gp-row-btn" onClick={() => edit({ type: 'removeSlot', slot }, 'Pause entfernt')} title="Diese freie Zeile entfernen" data-testid={`remove-row-${slot}`}>− Pause</button>
+                    : <button class="gp-row-btn" onClick={() => edit({ type: 'insertSlot', slot }, 'Pause eingefügt')} title="Vor dieser Uhrzeit eine freie Zeile einfügen" data-testid={`insert-row-${slot}`}>+ Pause</button>)}
+                </span>
                 {halls.map((h: any) => {
                   const cell = { slot, hallId: h.id };
                   const m = matches.find((x: any) => x.slot === slot && x.hallId === h.id);
@@ -573,7 +612,8 @@ function StepPreview({ state, setState, slug, setData, data }: StepProps) {
                   );
                 })}
               </>
-            ))}
+              );
+            })}
           </div>
           <div class="row" style={{ marginTop: '24px' }}>
             <button class="btn light" onClick={generate} disabled={busy}><span>Neu berechnen</span><Icon name="refresh" size={18} /></button>

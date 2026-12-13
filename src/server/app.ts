@@ -9,7 +9,7 @@ import { COOKIE, login, logout, normalizeEmail, register, requireUser, sessionCo
 import { tx, type DB } from './db.ts';
 import { clientIp, HttpError, parseCookies, readBody, Router, sendJson, serveStatic, type Ctx } from './http.ts';
 import { applyOps, recentChanges, type Actor } from './ops.ts';
-import { exampleConfig, finalize, generateDraft, readDraft, readinessProblems, reopen, sanitizeConfig, swapInDraft } from './setup.ts';
+import { editDraft, exampleConfig, finalize, generateDraft, readDraft, readinessProblems, reopen, sanitizeConfig, swapInDraft } from './setup.ts';
 import { listenerCount, publish, subscribe } from './sse.ts';
 import {
   buildPublicState, defaultConfig, getTournament, makeSlug, readConfig, requireMember, roleOf, type TournamentRow,
@@ -154,6 +154,14 @@ export function createApp(db: DB) {
     if (t.status !== 'entwurf') throw new HttpError(409, 'Der Plan ist festgeschrieben.');
     const b = await ctx.body();
     swapInDraft(db, t, b.a, b.b);
+    json(ctx, adminState(getTournament(db, t.slug), u));
+  });
+
+  r.post('/api/t/:slug/plan/edit', async (ctx) => {
+    const u = requireUser(db, ctx);
+    const t = requireMember(db, ctx.params.slug, u, true);
+    if (t.status !== 'entwurf') throw new HttpError(409, 'Der Plan ist festgeschrieben. Entsperre ihn zuerst.');
+    editDraft(db, t, await ctx.body());
     json(ctx, adminState(getTournament(db, t.slug), u));
   });
 

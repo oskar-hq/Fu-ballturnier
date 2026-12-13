@@ -2,6 +2,7 @@
 
 import { buildKoStructure } from '../core/knockout.ts';
 import { generateSchedule, swapCells, type GenerateResult } from '../core/schedule/generate.ts';
+import { insertSlot, moveInsert, removeSlot } from '../core/schedule/edit.ts';
 import { hardViolations, validatePlan } from '../core/schedule/validate.ts';
 import { seedTournament, SEED_INFO } from '../core/seed.ts';
 import { slotStart } from '../core/time.ts';
@@ -121,19 +122,62 @@ export function readDraft(t: TournamentRow): DraftPlan | null {
   return t.draft_plan_json ? JSON.parse(t.draft_plan_json) : null;
 }
 
-export function swapInDraft(db: DB, t: TournamentRow, a: { slot: number; hallId: string }, b: { slot: number; hallId: string }): DraftPlan {
+export type DraftEdit =
+  | { type: 'swap'; a: { slot: number; hallId: string }; b: { slot: number; hallId: string } }
+  | { type: 'move'; from: { slot: number; hallId: string }; to: { slot: number; hallId: string } }
+  | { type: 'insertSlot'; slot: number }
+  | { type: 'removeSlot'; slot: number }
+  | { type: 'fitEnd' };
+
+/** Handbearbeitung des Entwurfs. Danach wird der ganze Plan neu gegen die Regeln geprüft. */
+export function editDraft(db: DB, t: TournamentRow, op: DraftEdit): DraftPlan {
   const cfg = readConfig(t);
   const draft = readDraft(t);
   if (!draft || !draft.matches.length) throw new HttpError(409, 'Es gibt noch keinen Spielplan.');
-  const slotOk = (x: any) => Number.isInteger(x?.slot) && x.slot >= 0 && x.slot < 200 && cfg.halls.some((h) => h.id === x.hallId);
-  if (!slotOk(a) || !slotOk(b)) throw new HttpError(400, 'Ungültiges Feld.');
-  const matches = swapCells(draft.matches, a, b, (s) => slotStart(cfg.time, s));
+  const cellOk = (x: any) => Number.isInteger(x?.slot) && x.slot >= 0 && x.slot < 200 && cfg.halls.some((h) => h.id === x.hallId);
+  const slotOk = (x: any) => Number.isInteger(x) && x >= 0 && x < 200;
+  const ko = (s: number) => slotStart(cfg.time, s);
+  let matches = draft.matches;
+  let cfgChanged = false;
+  switch (op?.type) {
+    case 'swap':
+      if (!cellOk(op.a) || !cellOk(op.b)) throw new HttpError(400, 'Ungültiges Feld.');
+      matches = swapCells(matches, op.a, op.b, ko);
+      break;
+    case 'move':
+      if (!cellOk(op.from) || !cellOk(op.to)) throw new HttpError(400, 'Ungültiges Feld.');
+      matches = moveInsert(matches, op.from, op.to, ko);
+      break;
+    case 'insertSlot':
+      if (!slotOk(op.slot)) throw new HttpError(400, 'Ungültige Zeile.');
+      matches = insertSlot(matches, op.slot, ko);
+      break;
+    case 'removeSlot':
+      if (!slotOk(op.slot)) throw new HttpError(400, 'Ungültige Zeile.');
+      try { matches = removeSlot(matches, op.slot, ko); } catch (e) { throw new HttpError(409, (e as Error).message); }
+      break;
+    case 'fitEnd': {
+      // Spätestes Ende so weit nach hinten, dass das letzte Spiel hineinpasst
+      const last = Math.max(...matches.map((m) => m.slot));
+      cfg.time.latestEnd = Math.min(24 * 60, Math.max(cfg.time.latestEnd, slotStart(cfg.time, last) + cfg.time.matchMinutes));
+      cfgChanged = true;
+      break;
+    }
+    default:
+      throw new HttpError(400, 'Unbekannte Änderung.');
+  }
+  if (Math.max(...matches.map((m) => m.slot)) >= 200) throw new HttpError(400, 'Der Plan wird zu lang.');
   const violations = validatePlan(matches, toDef(cfg));
   const lastSlot = Math.max(...matches.map((m) => m.slot));
   const groupSlots = Math.max(...matches.filter((m) => m.phase === 'gruppe').map((m) => m.slot)) + 1;
   const next: DraftPlan = { ...draft, matches, violations, ok: hardViolations(violations).length === 0, ceremony: slotStart(cfg.time, lastSlot + 1), groupSlots };
-  db.prepare('UPDATE tournaments SET draft_plan_json = ? WHERE id = ?').run(JSON.stringify(next), t.id);
+  if (cfgChanged) db.prepare('UPDATE tournaments SET draft_plan_json = ?, config_json = ? WHERE id = ?').run(JSON.stringify(next), JSON.stringify(cfg), t.id);
+  else db.prepare('UPDATE tournaments SET draft_plan_json = ? WHERE id = ?').run(JSON.stringify(next), t.id);
   return next;
+}
+
+export function swapInDraft(db: DB, t: TournamentRow, a: { slot: number; hallId: string }, b: { slot: number; hallId: string }): DraftPlan {
+  return editDraft(db, t, { type: 'swap', a, b });
 }
 
 export function finalize(db: DB, t: TournamentRow, force: boolean) {
