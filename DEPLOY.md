@@ -207,7 +207,7 @@ say "7/7 Fertig"
 echo "  Container:  $CTID ($CT_NAME), IP $IP – im Router fest zuweisen"
 echo "  Adresse:    https://$DOMAIN  (zuerst dort registrieren, mit der E-Mail aus der .env)"
 echo "  Logs:       pct exec $CTID -- journalctl -u turnier -f"
-echo "  Update:     Knopf unter https://$DOMAIN/system  oder  pct exec $CTID -- turnier-update"
+echo "  Update:     Knopf unter https://$DOMAIN/system  oder  pct exec $CTID -- /usr/local/sbin/turnier-update"
 }
 
 main "$@"

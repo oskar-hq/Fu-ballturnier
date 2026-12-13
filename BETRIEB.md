@@ -17,7 +17,7 @@ Nicht während eines laufenden Turniers aktualisieren.
 Von Hand:
 
 ```bash
-pct exec $CT -- turnier-update
+pct exec $CT -- /usr/local/sbin/turnier-update
 ```
 
 Status und Protokoll des letzten Updates:
