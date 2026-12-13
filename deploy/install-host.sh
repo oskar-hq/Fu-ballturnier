@@ -17,8 +17,9 @@ CFG=/etc/cloudflared/config.yml
 say()  { printf '\n\033[1m▶ %s\033[0m\n' "$*"; }
 ok()   { printf '  \033[32m✓\033[0m %s\n' "$*"; }
 die()  { printf '\n\033[31m✗ %s\033[0m\n' "$*" >&2; exit 1; }
-inct() { pct exec "$CTID" -- bash -c "$1"; }
-asapp() { pct exec "$CTID" -- runuser -u turnier -- env HOME=/opt/turnier bash -c "$1"; }
+# C.UTF-8 gibt es in jedem Debian; die Locale des Hosts (en_US.UTF-8) fehlt im frischen Container
+inct() { pct exec "$CTID" -- env LANG=C.UTF-8 LC_ALL=C.UTF-8 bash -c "$1"; }
+asapp() { pct exec "$CTID" -- runuser -u turnier -- env HOME=/opt/turnier LANG=C.UTF-8 LC_ALL=C.UTF-8 bash -c "$1"; }
 
 # Alles steckt in main(), das erst in der letzten Zeile aufgerufen wird:
 # Ist die Datei beim Kopieren abgeschnitten worden, passiert gar nichts.
@@ -51,13 +52,17 @@ ok "IP $IP"
 
 # ---------------------------------------------------------------- 2 Pakete
 say "2/7 Pakete und Node.js 24"
-inct 'export DEBIAN_FRONTEND=noninteractive
+echo "  Das dauert 1–3 Minuten und ist dabei still – bitte warten."
+inct 'export DEBIAN_FRONTEND=noninteractive APT_LISTCHANGES_FRONTEND=none
+  dpkg --configure -a >/dev/null 2>&1 || true   # falls ein früherer Lauf abgebrochen wurde
   if ! command -v node >/dev/null || [ "$(node -p "process.versions.node.split(\".\")[0]")" != 24 ]; then
-    apt-get update -qq && apt-get install -y -qq curl ca-certificates git openssh-client >/dev/null
-    curl -fsSL https://deb.nodesource.com/setup_24.x | bash - >/dev/null
-    apt-get install -y -qq nodejs >/dev/null
+    apt-get update -qq >/dev/null 2>&1
+    apt-get install -y -qq curl ca-certificates git openssh-client >/dev/null 2>&1
+    curl -fsSL https://deb.nodesource.com/setup_24.x 2>/dev/null | bash - >/dev/null 2>&1
+    apt-get install -y -qq nodejs >/dev/null 2>&1
   fi
-  command -v git >/dev/null || apt-get install -y -qq git openssh-client curl >/dev/null'
+  command -v git >/dev/null || apt-get install -y -qq git openssh-client curl >/dev/null 2>&1
+  command -v node >/dev/null && command -v git >/dev/null' || die "Paketinstallation fehlgeschlagen. Nochmal starten; hilft das nicht: pct exec $CTID -- apt-get install -y nodejs git"
 ok "Node $(inct 'node -v')"
 
 # ---------------------------------------------------------------- 3 Benutzer + Deploy-Key
@@ -103,6 +108,7 @@ ENV
 else
   ok ".env gibt es schon"
 fi
+echo "  Abhängigkeiten laden und bauen (ca. 1 Minute) …"
 asapp 'cd /opt/turnier/app && npm ci --no-audit --no-fund --loglevel=error && npm run -s build'
 ok "gebaut"
 
