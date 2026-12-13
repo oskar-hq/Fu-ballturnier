@@ -558,3 +558,8 @@ h1, h2, h3 { margin: 0; }
   .tm-label > span:last-child { overflow: hidden; text-overflow: ellipsis; }
   .tree-places .tree-match { flex: 1 1 100%; }
 }
+.poster.quer .poster-body.plain { grid-template-columns: minmax(0, 1fr); }
+.poster-body.plain .poster-teams { font-size: 15px; }
+.poster-body.plain .poster-table td { padding: 8px 10px; }
+.poster-content { overflow: visible; }
+.poster-head { flex-wrap: wrap; row-gap: 12px; } .poster-head > div:first-child { flex: 1 1 auto; }

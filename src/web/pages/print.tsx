@@ -21,6 +21,7 @@ export function PrintPage({ slug }: { slug: string }) {
   const saved = (() => { try { return JSON.parse(localStorage.getItem('druck') ?? '{}'); } catch { return {}; } })();
   const [paper, setPaper] = useState<Paper>(saved.paper ?? 'A3');
   const [orient, setOrient] = useState<Orient>(saved.orient ?? 'hoch');
+  const [fill, setFill] = useState<boolean>(saved.fill ?? false); // false = nur Spielplan zum Aushängen
   const [phase, setPhase] = useState<Phase | null>(null);
   const [withResults, setWithResults] = useState(false);
   const canManage = useCanManage(slug);
@@ -35,7 +36,7 @@ export function PrintPage({ slug }: { slug: string }) {
       setWithResults(groupsDone);
     }).catch((e) => setError(e.message));
   }, [slug]);
-  useEffect(() => { localStorage.setItem('druck', JSON.stringify({ paper, orient })); }, [paper, orient]);
+  useEffect(() => { localStorage.setItem('druck', JSON.stringify({ paper, orient, fill })); }, [paper, orient, fill]);
 
   if (error) return <ErrorPage message={error} />;
   if (!state || !phase) return <Loading />;
@@ -60,6 +61,7 @@ export function PrintPage({ slug }: { slug: string }) {
         <div class="print-options">
           {choose<Phase>(phase, (v) => { setPhase(v); setWithResults(v === 'ko'); }, [['gruppe', 'Gruppenphase'], ['ko', 'Endrunde']], 'print-phase')}
           {choose<Paper>(paper, setPaper, [['A4', 'A4'], ['A3', 'A3']], 'print-paper')}
+          {choose<boolean>(fill, setFill, [[false, 'Nur Spielplan'], [true, 'Zum Eintragen']], 'print-fill')}
           {choose<Orient>(orient, setOrient, [['hoch', 'Hochformat'], ['quer', 'Querformat']], 'print-orient')}
           <label class="row subhead" style={{ gap: '8px' }}><input type="checkbox" checked={withResults} onChange={(e) => setWithResults(e.currentTarget.checked)} /> Ergebnisse mitdrucken</label>
           <button class="btn" onClick={() => window.print()} data-testid="print"><span>Drucken / PDF</span><Icon name="printer" size={18} /></button>
@@ -67,7 +69,7 @@ export function PrintPage({ slug }: { slug: string }) {
         <p class="caption" style={{ marginTop: '8px' }}>Im Druckdialog Papierformat <b>{paper}</b> {orient === 'quer' ? 'quer' : 'hoch'} wählen (falls nicht schon eingestellt) und Skalierung 100 % lassen. Der Aushang passt immer auf genau eine Seite.</p>
       </div>
       <PaperPreview pw={pw} ph={ph}>
-        <Poster s={state} slug={slug} phase={phase} withResults={withResults} quer={orient === 'quer'} />
+        <Poster s={state} slug={slug} phase={phase} withResults={withResults} fill={fill} quer={orient === 'quer'} />
       </PaperPreview>
     </div>
   );
@@ -84,8 +86,8 @@ function PaperPreview({ pw, ph, children }: { pw: number; ph: number; children: 
   useLayoutEffect(() => {
     const el = content.current;
     if (!el) return;
-    const fits = (z: number) => { el.style.width = `${innerW / z}px`; return el.offsetHeight * z <= innerH; };
-    let lo = 0.2, hi = 4;
+    const fits = (z: number) => { el.style.width = `${innerW / z}px`; return el.offsetHeight * z <= innerH && el.scrollWidth <= el.offsetWidth + 1; };
+    let lo = 0.2, hi = 2.6;
     for (let i = 0; i < 18; i++) { const mid = (lo + hi) / 2; if (fits(mid)) lo = mid; else hi = mid; }
     fits(lo);
     el.style.transform = `scale(${lo})`;
@@ -112,7 +114,7 @@ function PaperPreview({ pw, ph, children }: { pw: number; ph: number; children: 
   );
 }
 
-function Poster({ s, slug, phase, withResults, quer }: { s: PublicState; slug: string; phase: Phase; withResults: boolean; quer: boolean }) {
+function Poster({ s, slug, phase, withResults, fill, quer }: { s: PublicState; slug: string; phase: Phase; withResults: boolean; fill: boolean; quer: boolean }) {
   const liveUrl = `${location.origin}/t/${slug}/live`;
   const matches = s.matches.filter((m) => m.phase === phase).sort((a, b) => a.kickoff - b.kickoff || a.hallId.localeCompare(b.hallId));
   const kickoffs = [...new Set(matches.map((m) => m.kickoff))];
@@ -123,6 +125,7 @@ function Poster({ s, slug, phase, withResults, quer }: { s: PublicState; slug: s
     if (withResults && m.status === 'beendet') {
       return <b class="num">{m.homeGoals} : {m.awayGoals}{m.penHome != null ? ` (${m.penHome}:${m.penAway} n. N.)` : ''}</b>;
     }
+    if (!fill) return null;
     return (
       <span class="score-fill"><span class="score-box" /> : <span class="score-box" />
         {ko && <span class="pen-fill">n. N. <span class="score-box small" /> : <span class="score-box small" /></span>}
@@ -211,7 +214,7 @@ function Poster({ s, slug, phase, withResults, quer }: { s: PublicState; slug: s
     <div class="poster-qr">
       <div style={{ width: '110px' }}><QrCode url={liveUrl} /></div>
       <div>
-        <div class="poster-qr-title">Alle Ergebnisse live</div>
+        <div class="poster-qr-title">{fill ? 'Alle Ergebnisse live' : 'Spielstände und Tabellen live'}</div>
         <div class="poster-qr-url">{liveUrl.replace(/^https?:\/\//, '')}</div>
         <div class="poster-note">QR-Code mit der Handykamera scannen. Tabellen und Endrunde aktualisieren sich von selbst.</div>
       </div>
@@ -232,13 +235,13 @@ function Poster({ s, slug, phase, withResults, quer }: { s: PublicState; slug: s
         </div>
         {qr}
       </header>
-      <div class="poster-body">
+      <div class={`poster-body${fill ? '' : ' plain'}`}>
         <section class="poster-main">{schedule}</section>
-        <section class="poster-side">
+        {fill && <section class="poster-side">
           <h2 class="poster-h2">{ko ? (withResults ? 'Abschlusstabellen' : 'Tabellen') : 'Tabellen'}</h2>
           {tables}
           {ko && <><h2 class="poster-h2">Endstand</h2>{finalStanding}</>}
-        </section>
+        </section>}
       </div>
       <footer class="poster-note poster-foot">{rules}</footer>
     </div>
