@@ -234,3 +234,16 @@ test('Live-Updates per Server-Sent Events', async () => {
   assert.equal(update.matches.find((x: any) => x.id === m.id).homeGoals, 4);
   ac.abort();
 });
+
+test('Name, Datum und Ort auch nach dem Festschreiben änderbar; Adresse bleibt', async () => {
+  const c = await newUser('umbenennen@example.org');
+  const { slug } = await readyTournament(c, 'Schulturnier 2025');
+  const r = await c.put(`/api/t/${slug}/info`, { name: 'Schulturnier 2026', date: '2026-12-18', venue: 'Schule' });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const pub = await new Client(s.url).get(`/api/public/${slug}`);
+  assert.equal(pub.data.tournament.name, 'Schulturnier 2026');
+  assert.equal(pub.data.tournament.date, '2026-12-18');
+  assert.equal((await c.put(`/api/t/${slug}/info`, { name: '  ' })).status, 400);
+  const other = await newUser('fremd-umbenennen@example.org');
+  assert.notEqual((await other.put(`/api/t/${slug}/info`, { name: 'Gekapert' })).status, 200);
+});

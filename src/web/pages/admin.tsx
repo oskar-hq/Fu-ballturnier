@@ -1,12 +1,12 @@
 // Turnierleitung am Turniertag – mobil zuerst: je Halle das aktuelle Spiel groß, Tore per +/–.
 import qrcode from 'qrcode-generator';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { del, get, post } from '../lib/api.ts';
+import { del, get, post, put } from '../lib/api.ts';
 import { compOf, formatTime, hallName, matchLabel, nowMinutes, plural, teamName } from '../lib/format.ts';
 import { useQueue, type QueuedOp } from '../lib/queue.ts';
 import { navigate } from '../lib/router.ts';
 import { Bracket, hallFocus, MatchMeta, MatchRow, StandingsTable, StatusPill, type LiveMatch, type PublicState } from '../components.tsx';
-import { BottomBar, Cta, ErrorPage, Icon, ListRow, Loading, Odometer, PageTitle, Sheet, Toggle, haptic, toast, useTitle } from '../ui.tsx';
+import { BottomBar, Cta, ErrorPage, Field, Icon, ListRow, Loading, Odometer, PageTitle, Sheet, Toggle, haptic, toast, useTitle } from '../ui.tsx';
 import { useMe } from './auth.tsx';
 
 /** Ausstehende Eingaben sofort anzeigen (optimistisch), bevor der Server bestätigt. */
@@ -145,7 +145,7 @@ export function QrCode({ url }: { url: string }) {
   return <div class="qr" dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
-type SheetName = null | 'plan' | 'tables' | 'bracket' | 'shift' | 'log' | 'share' | 'referees' | 'helpers' | { edit: string } | { lot: number };
+type SheetName = null | 'info' | 'plan' | 'tables' | 'bracket' | 'shift' | 'log' | 'share' | 'referees' | 'helpers' | { edit: string } | { lot: number };
 
 export function AdminPage({ slug }: { slug: string }) {
   const [state, setState] = useState<any>(null);
@@ -263,6 +263,7 @@ export function AdminPage({ slug }: { slug: string }) {
         <ListRow icon="history" title="Protokoll" subtitle={`${plural(state.changes.length, 'Änderung', 'Änderungen')} · rückgängig machen`} onClick={() => setSheet('log')} testId="open-log" />
         <ListRow icon="share" title="Teilen, QR-Code, Beamer" onClick={() => setSheet('share')} />
         <ListRow icon="whistle" title="Schiri-Links" subtitle="Eintragen pro Halle ohne Login" onClick={() => setSheet('referees')} />
+        {isOwner && <ListRow icon="settings" title="Turnier bearbeiten" subtitle="Name, Datum, Ort" onClick={() => setSheet('info')} testId="open-info" />}
         {isOwner && <ListRow icon="users" title="Helfer" subtitle="Weitere Accounts dürfen eintragen" onClick={() => setSheet('helpers')} />}
         <ListRow icon="printer" title="Aushang drucken" subtitle="Gruppenphase oder Endrunde, A4 oder A3, mit QR-Code" href={`/t/${slug}/druck`} />
         {isOwner && !anyResult && <ListRow icon="unlock" title="Plan entsperren" subtitle="Zurück zur Vorschau (nur ohne Ergebnisse)" href={`/t/${slug}/einrichten/9`} />}
@@ -336,6 +337,8 @@ export function AdminPage({ slug }: { slug: string }) {
       <Sheet open={sheet === 'referees'} onClose={() => setSheet(null)} label="Schiri-Links">
         <RefereeLinks state={state} slug={slug} onState={setState} />
       </Sheet>
+
+      {sheet === 'info' && <InfoSheet state={state} slug={slug} onState={setState} onClose={() => setSheet(null)} />}
 
       <Sheet open={sheet === 'helpers'} onClose={() => setSheet(null)} label="Helfer">
         <Helpers state={state} slug={slug} onState={setState} />
@@ -482,5 +485,28 @@ function Helpers({ state, slug, onState }: { state: any; slug: string; onState: 
         <button class="btn" disabled={!/\S+@\S+\.\S+/.test(email)} onClick={invite}><span>Einladen</span></button>
       </div>
     </>
+  );
+}
+
+function InfoSheet({ state, slug, onState, onClose }: { state: any; slug: string; onState: (s: any) => void; onClose: () => void }) {
+  const [name, setName] = useState(state.tournament.name);
+  const [date, setDate] = useState(state.tournament.date ?? '');
+  const [venue, setVenue] = useState(state.tournament.venue ?? '');
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    try { onState(await put(`/api/t/${slug}/info`, { name, date: date || null, venue })); toast('Gespeichert'); onClose(); }
+    catch (e) { toast((e as Error).message, true); } finally { setBusy(false); }
+  };
+  return (
+    <Sheet open onClose={onClose} label="Turnier bearbeiten">
+      <PageTitle title="Turnier bearbeiten" sub="Die Adresse der Live-Ansicht und der QR-Code bleiben gleich." />
+      <div class="stack">
+        <Field label="Name"><input class="input input-big" value={name} onInput={(e) => setName(e.currentTarget.value)} onKeyDown={(e) => e.key === 'Enter' && name.trim() && save()} data-testid="info-name" /></Field>
+        <Field label="Datum"><input class="input" type="date" value={date} onInput={(e) => setDate(e.currentTarget.value)} /></Field>
+        <Field label="Ort"><input class="input" value={venue} onInput={(e) => setVenue(e.currentTarget.value)} placeholder="z. B. Sporthalle" /></Field>
+      </div>
+      <BottomBar><Cta label="Speichern" icon="check" disabled={!name.trim()} busy={busy} onClick={save} testId="info-save" /></BottomBar>
+    </Sheet>
   );
 }

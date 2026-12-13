@@ -175,6 +175,20 @@ export function createApp(db: DB) {
     json(ctx, adminState(getTournament(db, t.slug), u));
   });
 
+  // Name, Datum, Ort – auch nach dem Festschreiben änderbar. Die Adresse (slug) bleibt, damit Links und QR-Codes gültig bleiben.
+  r.put('/api/t/:slug/info', async (ctx) => {
+    const u = requireUser(db, ctx);
+    const t = requireMember(db, ctx.params.slug, u, true);
+    const b = await ctx.body();
+    const name = String(b.name ?? t.name).trim().slice(0, 80);
+    if (!name) throw new HttpError(400, 'Der Name darf nicht leer sein.');
+    const date = b.date === null || b.date === '' ? null : /^\d{4}-\d{2}-\d{2}$/.test(String(b.date ?? t.date ?? '')) ? String(b.date ?? t.date) : t.date;
+    const venue = String(b.venue ?? t.venue ?? '').trim().slice(0, 80) || null;
+    db.prepare("UPDATE tournaments SET name = ?, date = ?, venue = ?, updated_at = datetime('now') WHERE id = ?").run(name, date, venue, t.id);
+    if (t.status !== 'entwurf') broadcast(t.slug);
+    json(ctx, adminState(getTournament(db, t.slug), u));
+  });
+
   r.post('/api/t/:slug/featured', async (ctx) => {
     const u = requireUser(db, ctx);
     const t = requireMember(db, ctx.params.slug, u, true);
