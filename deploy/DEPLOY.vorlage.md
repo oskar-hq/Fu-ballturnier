@@ -8,9 +8,36 @@ Die App läuft in einem eigenen Debian-13-Container auf `pve` und ist über den 
 
 ## Schnellweg (empfohlen)
 
-In der Proxmox-Shell von `pve` (Web-Oberfläche → `pve` → Shell, als root).
+Das Installationsskript ist `deploy/install-host.sh`. Es muss einmal als `/root/turnier-install.sh` auf den Host `pve`.
 
-**Befehl 1** – legt das Installationsskript auf dem Host ab (ganzen Block kopieren und einfügen):
+> **Nicht** in die Shell der Proxmox-Weboberfläche einfügen: Die schneidet lange Blöcke ab. (Eine abgeschnittene Datei tut zwar nichts – das Skript startet erst in der letzten Zeile –, aber sie läuft eben auch nicht.)
+
+**Schritt 1 – Skript auf den Server kopieren** (am eigenen PC)
+
+Auf GitHub `deploy/install-host.sh` öffnen und rechts oben **Download raw file** klicken:
+https://github.com/oskar-hq/Fu-ballturnier/blob/main/deploy/install-host.sh
+
+Dann im Terminal des PCs (Windows: PowerShell, Mac: Terminal) – `PVE-IP` ist die Adresse, unter der du die Proxmox-Oberfläche öffnest (`https://PVE-IP:8006`):
+
+Windows:
+
+```powershell
+scp $HOME\Downloads\install-host.sh root@PVE-IP:/root/turnier-install.sh
+```
+
+Mac/Linux:
+
+```bash
+scp ~/Downloads/install-host.sh root@PVE-IP:/root/turnier-install.sh
+```
+
+**Schritt 2 – installieren** (in der Proxmox-Shell von `pve`, die Weboberfläche ist dafür in Ordnung)
+
+```bash
+bash /root/turnier-install.sh
+```
+
+<details><summary>Alternative ohne PC-Terminal: Block einfügen (nur über eine echte SSH-Verbindung, nicht die Web-Shell)</summary>
 
 ```bash
 cat > /root/turnier-install.sh <<'TURNIER_EOF'
@@ -18,11 +45,7 @@ cat > /root/turnier-install.sh <<'TURNIER_EOF'
 TURNIER_EOF
 ```
 
-**Befehl 2** – installiert alles:
-
-```bash
-bash /root/turnier-install.sh
-```
+</details>
 
 Das Skript
 1. legt den Container an (nächste freie VMID, unprivilegiert, `nesting=1`, startet mit dem Host, 1 Kern, 512 MB, 4 GB),

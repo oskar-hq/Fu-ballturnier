@@ -20,6 +20,9 @@ die()  { printf '\n\033[31m✗ %s\033[0m\n' "$*" >&2; exit 1; }
 inct() { pct exec "$CTID" -- bash -c "$1"; }
 asapp() { pct exec "$CTID" -- runuser -u turnier -- env HOME=/opt/turnier bash -c "$1"; }
 
+# Alles steckt in main(), das erst in der letzten Zeile aufgerufen wird:
+# Ist die Datei beim Kopieren abgeschnitten worden, passiert gar nichts.
+main() {
 command -v pct >/dev/null || die "Bitte auf dem Proxmox-Host (pve) als root ausführen."
 
 # ---------------------------------------------------------------- 1 Container
@@ -156,3 +159,6 @@ echo "  Container:  $CTID ($CT_NAME), IP $IP – im Router fest zuweisen"
 echo "  Adresse:    https://$DOMAIN  (zuerst dort registrieren, mit der E-Mail aus der .env)"
 echo "  Logs:       pct exec $CTID -- journalctl -u turnier -f"
 echo "  Update:     Knopf unter https://$DOMAIN/system  oder  pct exec $CTID -- turnier-update"
+}
+
+main "$@"
