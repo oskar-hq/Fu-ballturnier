@@ -1,0 +1,8 @@
+node_modules/
+dist/
+daten/
+data/
+.env
+*.sqlite
+*.sqlite-*
+test-results/
