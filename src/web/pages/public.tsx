@@ -4,7 +4,7 @@ import { get } from '../lib/api.ts';
 import { compOf, formatDate, formatTime, hallName, matchLabel, teamName } from '../lib/format.ts';
 import { useLiveState, useNow } from '../lib/live.ts';
 import { navigate } from '../lib/router.ts';
-import { BigMatch, Bracket, hallFocus, MatchRow, Ranking, rankingComplete, StandingsTable, type LiveMatch, type PublicState } from '../components.tsx';
+import { BackToAdmin, BigMatch, Bracket, useCanManage, hallFocus, MatchRow, Ranking, rankingComplete, StandingsTable, type LiveMatch, type PublicState } from '../components.tsx';
 import { ErrorPage, Icon, Loading, useTitle } from '../ui.tsx';
 
 /** /live und /beamer ohne Turnier → hervorgehobenes Turnier */
@@ -21,6 +21,7 @@ export function LivePage({ slug }: { slug: string }) {
   const { state, connected, error } = useLiveState<PublicState>(slug);
   const [filter, setFilter] = useState<string>(() => localStorage.getItem(`filter:${slug}`) ?? 'alle');
   const [tab, setTab] = useState<'jetzt' | 'tabellen' | 'endrunde' | 'plan'>('jetzt');
+  const canManage = useCanManage(slug);
   useTitle(state ? state.tournament.name : 'Live');
   useEffect(() => { localStorage.setItem(`filter:${slug}`, filter); }, [filter]);
   if (error) return <ErrorPage message={error} />;
@@ -35,6 +36,7 @@ export function LivePage({ slug }: { slug: string }) {
 
   return (
     <div class="page wide">
+      <BackToAdmin slug={slug} show={canManage} />
       <div class="spread">
         <span class="eyebrow">{[formatDate(state.tournament.date), state.tournament.venue].filter(Boolean).join(' · ') || 'Live'}</span>
         <span class={`sync${connected ? '' : ' offline'}`}>{connected ? 'live' : 'verbinde …'}</span>
@@ -206,108 +208,3 @@ function BeamerRanking({ s, compId }: { s: PublicState; compId: string }) {
   return <div style={{ fontSize: '2vw', lineHeight: 1.6 }}><Ranking s={s} compId={compId} /></div>;
 }
 
-// ---------------------------------------------------------------- /druck
-export function PrintPage({ slug }: { slug: string }) {
-  const [state, setState] = useState<PublicState | null>(null);
-  const [error, setError] = useState('');
-  const [blank, setBlank] = useState(true);
-  useTitle(state ? `Druck · ${state.tournament.name}` : 'Druck');
-  useEffect(() => { get(`/api/public/${slug}`).then(setState).catch((e) => setError(e.message)); }, [slug]);
-  if (error) return <ErrorPage message={error} />;
-  if (!state) return <Loading />;
-  const byTime = state.matches.slice().sort((a, b) => a.kickoff - b.kickoff || a.hallId.localeCompare(b.hallId));
-  const kickoffs = [...new Set(byTime.map((m) => m.kickoff))];
-  const result = (m: LiveMatch) => (blank || m.status === 'geplant' ? <span class="score-box" /> : `${m.homeGoals}:${m.awayGoals}${m.penHome != null ? ` (${m.penHome}:${m.penAway} n. N.)` : ''}`);
-  return (
-    <div class="page wide">
-      <div class="no-print spread" style={{ marginBottom: '32px' }}>
-        <a class="text-btn" href={`/t/${slug}/live`}>← Live-Ansicht</a>
-        <div class="row">
-          <label class="row subhead"><input type="checkbox" checked={!blank} onChange={(e) => setBlank(!e.currentTarget.checked)} /> Ergebnisse eintragen</label>
-          <button class="btn" onClick={() => window.print()}><span>Drucken / PDF</span><Icon name="printer" size={18} /></button>
-        </div>
-      </div>
-      <h1 class="title-l">{state.tournament.name}</h1>
-      <p class="subhead">{[formatDate(state.tournament.date), state.tournament.venue].filter(Boolean).join(' · ')} · Spielzeit {state.time.matchMinutes} Min., Pause {state.time.breakMinutes} Min.</p>
-
-      <h2 class="headline" style={{ marginTop: '24px' }}>Spielplan</h2>
-      <table class="print-table">
-        <thead><tr><th>Zeit</th>{state.halls.map((h) => <th key={h.id}>{h.name}</th>)}</tr></thead>
-        <tbody>
-          {kickoffs.map((k) => (
-            <tr key={k}>
-              <td class="num" style={{ fontWeight: 700 }}>{formatTime(k)}</td>
-              {state.halls.map((h) => {
-                const m = byTime.find((x) => x.kickoff === k && x.hallId === h.id);
-                return (
-                  <td key={h.id}>
-                    {m && (
-                      <>
-                        <div class="caption" style={{ color: compOf(state, m.competitionId).color, fontWeight: 700 }}>{compOf(state, m.competitionId).name} · {matchLabel(state, m)}</div>
-                        <div style={{ fontWeight: 600 }}>{teamName(state, m.homeTeamId, m.homeSrc)} – {teamName(state, m.awayTeamId, m.awaySrc)}</div>
-                        <div style={{ marginTop: '4px' }}>{result(m)}</div>
-                      </>
-                    )}
-                  </td>
-                );
-              })}
-            </tr>
-          ))}
-          {state.tournament.ceremony != null && <tr><td class="num" style={{ fontWeight: 700 }}>{formatTime(state.tournament.ceremony)}</td><td colSpan={state.halls.length} style={{ fontWeight: 700 }}>Siegerehrung</td></tr>}
-        </tbody>
-      </table>
-
-      <div class="print-break" />
-      <h2 class="headline" style={{ marginTop: '32px' }}>Tabellen</h2>
-      <p class="caption">Sieg 3, Unentschieden 1, Niederlage 0. Bei Punktgleichheit: Tordifferenz, mehr Tore, direkter Vergleich, Los.</p>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '24px', marginTop: '12px' }}>
-        {state.groups.map((g) => (
-          <div key={g.id}>
-            <div style={{ fontWeight: 700 }}>{compOf(state, g.competitionId).name} · Gruppe {g.name}{g.mode === 'hin_rueck' ? ' (Hin & Rück)' : ''}</div>
-            <table class="print-table">
-              <thead><tr><th>Pl.</th><th>Team</th><th>Sp</th><th>Tore</th><th>Diff</th><th>Pkt</th></tr></thead>
-              <tbody>
-                {(blank ? g.teamIds.map((id) => ({ teamId: id })) : state.standings.find((x) => x.groupId === g.id)!.rows).map((r: any) => (
-                  <tr key={r.teamId}>
-                    <td>{blank ? '' : r.rank}</td><td style={{ fontWeight: 600 }}>{teamName(state, r.teamId)}</td>
-                    <td>{blank ? '' : r.played}</td><td>{blank ? '' : `${r.goalsFor}:${r.goalsAgainst}`}</td><td>{blank ? '' : r.goalDiff}</td><td>{blank ? '' : r.points}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ))}
-      </div>
-
-      <h2 class="headline" style={{ marginTop: '32px' }}>Endrunde</h2>
-      <table class="print-table">
-        <thead><tr><th>Zeit</th><th>Halle</th><th>Spiel</th><th>Paarung</th><th>Ergebnis</th></tr></thead>
-        <tbody>
-          {byTime.filter((m) => m.phase === 'ko').map((m) => (
-            <tr key={m.id}>
-              <td class="num">{formatTime(m.kickoff)}</td><td>{hallName(state, m.hallId)}</td>
-              <td>{compOf(state, m.competitionId).name} · {matchLabel(state, m)}</td>
-              <td>{blank ? `${teamName(state, null, m.homeSrc)} – ${teamName(state, null, m.awaySrc)}` : `${teamName(state, m.homeTeamId, m.homeSrc)} – ${teamName(state, m.awayTeamId, m.awaySrc)}`}<div class="caption">Team: ________________ – ________________</div></td>
-              <td>{result(m)}<div class="caption">n. N. ____ : ____</div></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-
-      <h2 class="headline" style={{ marginTop: '32px' }}>Endstand</h2>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '24px' }}>
-        {state.competitions.map((c) => (
-          <table class="print-table" key={c.id}>
-            <thead><tr><th colSpan={2}>{c.name}</th></tr></thead>
-            <tbody>
-              {[1, 2, 3, 4].map((p) => {
-                const t = state.rankings[c.id]?.find((x) => x.place === p)?.teamId;
-                return <tr key={p}><td style={{ width: '40px', fontWeight: 700 }}>{p}.</td><td>{!blank && t ? teamName(state, t) : ''}</td></tr>;
-              })}
-            </tbody>
-          </table>
-        ))}
-      </div>
-    </div>
-  );
-}

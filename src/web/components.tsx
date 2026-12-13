@@ -1,6 +1,8 @@
 // Gemeinsame Anzeige-Bausteine für Turnierleitung, Live, Beamer und Druck.
 import type { Match } from '../core/types.ts';
 import { compOf, formatTime, hallName, matchLabel, scoreText, teamName, type StateLike } from './lib/format.ts';
+import { useEffect, useState } from 'preact/hooks';
+import { get } from './lib/api.ts';
 import { Odometer } from './ui.tsx';
 
 export type LiveMatch = Match & { version: number; needsPenalties?: boolean };
@@ -191,4 +193,17 @@ export function Ranking({ s, compId, limit }: { s: PublicState; compId: string; 
 export function rankingComplete(s: PublicState, compId: string) {
   const r = s.rankings[compId] ?? [];
   return r.length > 0 && r.filter((p) => p.place <= 3).every((p) => p.teamId);
+}
+
+/** Darf der angemeldete Nutzer dieses Turnier leiten (Besitzer oder Helfer)? Für Zuschauer ohne Login: false. */
+export function useCanManage(slug: string): boolean {
+  const [ok, setOk] = useState(false);
+  useEffect(() => { get(`/api/t/${slug}`).then(() => setOk(true)).catch(() => setOk(false)); }, [slug]);
+  return ok;
+}
+
+/** Zurück zur Turnierleitung – nur sichtbar für Besitzer und Helfer. */
+export function BackToAdmin({ slug, show }: { slug: string; show: boolean }) {
+  if (!show) return null;
+  return <a class="text-btn no-print back-link" href={`/t/${slug}/admin`} data-testid="back-to-admin">← Turnierleitung</a>;
 }

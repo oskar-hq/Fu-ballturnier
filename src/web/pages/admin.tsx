@@ -264,7 +264,7 @@ export function AdminPage({ slug }: { slug: string }) {
         <ListRow icon="share" title="Teilen, QR-Code, Beamer" onClick={() => setSheet('share')} />
         <ListRow icon="whistle" title="Schiri-Links" subtitle="Eintragen pro Halle ohne Login" onClick={() => setSheet('referees')} />
         {isOwner && <ListRow icon="users" title="Helfer" subtitle="Weitere Accounts dürfen eintragen" onClick={() => setSheet('helpers')} />}
-        <ListRow icon="printer" title="Druckansicht" subtitle="Papier-Backup mit Ergebnisfeldern" href={`/t/${slug}/druck`} />
+        <ListRow icon="printer" title="Aushang drucken" subtitle="Gruppenphase oder Endrunde, A4 oder A3, mit QR-Code" href={`/t/${slug}/druck`} />
         {isOwner && !anyResult && <ListRow icon="unlock" title="Plan entsperren" subtitle="Zurück zur Vorschau (nur ohne Ergebnisse)" href={`/t/${slug}/einrichten/9`} />}
         <ListRow icon="list" title="Alle Turniere" href="/turniere" />
       </aside>
@@ -316,7 +316,7 @@ export function AdminPage({ slug }: { slug: string }) {
         <div class="section">
           <ListRow icon="phone" title="Live-Ansicht" subtitle="Für das Handy" href={`/t/${slug}/live`} />
           <ListRow icon="screen" title="Beamer" subtitle="Vollbild, wechselt automatisch" href={`/t/${slug}/beamer`} />
-          <ListRow icon="printer" title="Druckansicht" subtitle="Spielplan, Tabellen, Endrunde" href={`/t/${slug}/druck`} />
+          <ListRow icon="printer" title="Aushang drucken" subtitle="Gruppenphase oder Endrunde, A4 oder A3" href={`/t/${slug}/druck`} />
           <ListRow icon="copy" title="Link kopieren" onClick={() => { navigator.clipboard?.writeText(liveUrl); toast('Link kopiert'); }} />
           {me?.isAdmin && isOwner ? (
             <div class="spread" style={{ padding: '20px 0' }}>

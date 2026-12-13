@@ -117,7 +117,7 @@ pct pull $CT /opt/turnier/daten/backups/$(pct exec $CT -- ls /opt/turnier/daten/
 **Am Vortag**
 - [ ] Turnier ist festgeschrieben, Spielplan stimmt (Teams, Gruppen, Zeiten).
 - [ ] Turnierleitung → Teilen → „Unter /live und /beamer zeigen“ einschalten, damit die kurzen Adressen `turnier.oskarjacobsen.de/live` und `/beamer` auf dieses Turnier führen (sonst nehmen sie das zuletzt bearbeitete startklare Turnier).
-- [ ] **Papier-Backup drucken:** Turnierleitung → Druckansicht (Spielplan mit Ergebnisfeldern, Tabellen, Endrunde). Zweimal: einmal pro Halle.
+- [ ] **Aushang drucken:** Turnierleitung → „Aushang drucken“ → Gruppenphase, A3. Einmal zum Aushängen (mit QR-Code zur Live-Ansicht), plus je ein Exemplar pro Halle als Papier-Backup. Nach der Gruppenphase dasselbe mit „Endrunde“.
 - [ ] Schiri-Links pro Halle erzeugen (Turnierleitung → Schiri-Links) und an die Handys der Schiris schicken.
 - [ ] Helfer eingeladen und eingeloggt (Turnierleitung → Helfer).
 - [ ] QR-Code für Zuschauer ausdrucken (Turnierleitung → Teilen).
