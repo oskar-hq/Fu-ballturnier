@@ -6,7 +6,8 @@ import { compOf, formatTime, hallName, matchLabel, nowMinutes, plural, teamName 
 import { useQueue, type QueuedOp } from '../lib/queue.ts';
 import { navigate } from '../lib/router.ts';
 import { Bracket, hallFocus, MatchMeta, MatchRow, StandingsTable, StatusPill, type LiveMatch, type PublicState } from '../components.tsx';
-import { BottomBar, Cta, ErrorPage, Icon, ListRow, Loading, Odometer, PageTitle, Sheet, haptic, toast, useTitle } from '../ui.tsx';
+import { BottomBar, Cta, ErrorPage, Icon, ListRow, Loading, Odometer, PageTitle, Sheet, Toggle, haptic, toast, useTitle } from '../ui.tsx';
+import { useMe } from './auth.tsx';
 
 /** Ausstehende Eingaben sofort anzeigen (optimistisch), bevor der Server bestätigt. */
 export function applyPending<S extends PublicState>(s: S, pending: QueuedOp[]): S {
@@ -150,6 +151,7 @@ export function AdminPage({ slug }: { slug: string }) {
   const [state, setState] = useState<any>(null);
   const [error, setError] = useState('');
   const [sheet, setSheet] = useState<SheetName>(null);
+  const { me } = useMe();
   const versionRef = useRef(0);
   const queue = useQueue(`admin:${slug}`, `/api/t/${slug}/ops`, (data) => {
     if (data.state) { setState(data.state); versionRef.current = data.state.version; }
@@ -294,7 +296,18 @@ export function AdminPage({ slug }: { slug: string }) {
           <ListRow icon="screen" title="Beamer" subtitle="Vollbild, wechselt automatisch" href={`/t/${slug}/beamer`} />
           <ListRow icon="printer" title="Druckansicht" subtitle="Spielplan, Tabellen, Endrunde" href={`/t/${slug}/druck`} />
           <ListRow icon="copy" title="Link kopieren" onClick={() => { navigator.clipboard?.writeText(liveUrl); toast('Link kopiert'); }} />
-          {state.featured ? <p class="caption">Dieses Turnier ist unter <b>/live</b> hervorgehoben.</p> : null}
+          {me?.isAdmin && isOwner ? (
+            <div class="spread" style={{ padding: '20px 0' }}>
+              <div class="grow">
+                <div class="headline">Unter /live und /beamer zeigen</div>
+                <div class="subhead" style={{ marginTop: '6px' }}>Die kurzen Adressen ohne Turniernamen führen zu diesem Turnier.</div>
+              </div>
+              <Toggle on={!!state.featured} label="Hervorheben" onChange={async (v) => {
+                try { setState(await post(`/api/t/${slug}/featured`, { featured: v })); toast(v ? 'Hervorgehoben' : 'Nicht mehr hervorgehoben'); }
+                catch (e) { toast((e as Error).message, true); }
+              }} />
+            </div>
+          ) : state.featured ? <p class="caption">Dieses Turnier ist unter <b>/live</b> hervorgehoben.</p> : null}
         </div>
       </Sheet>
 

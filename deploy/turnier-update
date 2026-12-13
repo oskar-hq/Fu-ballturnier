@@ -94,7 +94,7 @@ cleanup_stage
 
 # 4) Neu starten und prüfen
 status laeuft "Starte ${NEW:0:7} neu"
-systemctl restart turnier
+systemctl restart turnier 9>&-
 if health "${NEW:0:7}"; then
   status ok "Aktualisiert auf ${NEW:0:7} (vorher ${OLD:0:7})"
   exit 0
@@ -107,7 +107,7 @@ as_app git -C "$APP" reset --quiet --hard "$OLD"
 rm -rf "$APP/node_modules" "$APP/dist"
 [ -d "$PREV/node_modules" ] && mv "$PREV/node_modules" "$APP/node_modules"
 [ -d "$PREV/dist" ] && mv "$PREV/dist" "$APP/dist"
-systemctl restart turnier
+systemctl restart turnier 9>&-
 if health "${OLD:0:7}"; then
   status fehler "${NEW:0:7} startete nicht. Zurück auf ${OLD:0:7}. Details: journalctl -u turnier"
 else
