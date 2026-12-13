@@ -4,7 +4,7 @@
 # Idempotent: nochmal ausführen repariert bzw. überspringt Erledigtes (z. B. nach IP-Wechsel).
 set -euo pipefail
 
-REPO=${REPO:-git@github.com:oskar-hq/turnier.git}
+REPO=${REPO:-git@github.com:oskar-hq/Fu-ballturnier.git}
 DOMAIN=${DOMAIN:-turnier.oskarjacobsen.de}
 TUNNEL_CT=${TUNNEL_CT:-104}
 TUNNEL_NAME=${TUNNEL_NAME:-homeserver}

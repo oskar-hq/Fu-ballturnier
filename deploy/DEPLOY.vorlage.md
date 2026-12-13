@@ -4,7 +4,7 @@ Die App läuft in einem eigenen Debian-13-Container auf `pve` und ist über den 
 
 **Kurz:** zwei Befehle auf dem Proxmox-Host + ein Klick in GitHub.
 
-> Voraussetzung: Das private Repo `oskar-hq/turnier` existiert und enthält diesen Code (Branch `main`).
+> Voraussetzung: Das private Repo `oskar-hq/Fu-ballturnier` existiert und enthält diesen Code (Branch `main`).
 
 ## Schnellweg (empfohlen)
 
@@ -28,7 +28,7 @@ Das Skript
 1. legt den Container an (nächste freie VMID, unprivilegiert, `nesting=1`, startet mit dem Host, 1 Kern, 512 MB, 4 GB),
 2. installiert Node.js 24 (NodeSource) und git,
 3. legt den Benutzer `turnier` an und erzeugt einen Deploy-Key unter `/opt/turnier/.ssh/`,
-4. **zeigt den öffentlichen Schlüssel an und wartet**: In GitHub → `oskar-hq/turnier` → *Settings* → *Deploy keys* → *Add deploy key*, Titel `turnier@pve`, Schlüssel einfügen, **ohne** Schreibzugriff → speichern → im Terminal Enter. *(Das ist der eine Klick.)*
+4. **zeigt den öffentlichen Schlüssel an und wartet**: In GitHub → `oskar-hq/Fu-ballturnier` → *Settings* → *Deploy keys* → *Add deploy key*, Titel `turnier@pve`, Schlüssel einfügen, **ohne** Schreibzugriff → speichern → im Terminal Enter. *(Das ist der eine Klick.)*
 5. fragt einmal nach deiner E-Mail (wer den Update-Knopf sieht), klont, baut, legt `/opt/turnier/.env` (Rechte 600) an,
 6. installiert die systemd-Dienste (App, Update-Knopf, nächtliche Sicherung) und prüft `/api/health`,
 7. trägt `turnier.oskarjacobsen.de` im Tunnel (LXC 104) **vor** der `http_status:404`-Regel ein – vorher Sicherung `config.yml.bak-vor-turnier`, danach `ingress validate`, bei Fehler automatisch zurück, sonst `systemctl restart cloudflared`.
@@ -100,7 +100,7 @@ pct exec $CT -- cat /opt/turnier/.ssh/deploy_key.pub
 ### 4. Code holen und bauen
 
 ```bash
-pct exec $CT -- runuser -u turnier -- env HOME=/opt/turnier bash -c 'GIT_SSH_COMMAND="ssh -i /opt/turnier/.ssh/deploy_key -o IdentitiesOnly=yes" git clone git@github.com:oskar-hq/turnier.git /opt/turnier/app'
+pct exec $CT -- runuser -u turnier -- env HOME=/opt/turnier bash -c 'GIT_SSH_COMMAND="ssh -i /opt/turnier/.ssh/deploy_key -o IdentitiesOnly=yes" git clone git@github.com:oskar-hq/Fu-ballturnier.git /opt/turnier/app'
 ```
 
 ```bash
