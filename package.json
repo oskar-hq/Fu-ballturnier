@@ -15,7 +15,8 @@
     "typecheck": "tsc --noEmit",
     "simulation": "node --disable-warning=ExperimentalWarning scripts/simuliere-turniertag.ts",
     "passwort-setzen": "node --disable-warning=ExperimentalWarning scripts/passwort-setzen.ts",
-    "backup": "node --disable-warning=ExperimentalWarning scripts/backup.ts"
+    "backup": "node --disable-warning=ExperimentalWarning scripts/backup.ts",
+    "e2e": "node test/e2e/onboarding.mjs http://localhost:3000 test-results && node test/e2e/offline.mjs http://localhost:3000 test-results"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
