@@ -88,7 +88,7 @@ export function LivePage({ slug }: { slug: string }) {
           <div class="section stack-lg cols-auto">{state.groups.filter((g) => comps.some((c) => c.id === g.competitionId)).map((g) => <StandingsTable key={g.id} s={state} groupId={g.id} />)}</div>
         )}
         {tab === 'endrunde' && (
-          <div class="section stack-lg cols-auto">
+          <div class="section stack-lg">
             {comps.map((c) => (
               <div key={c.id} class="stack-lg">
                 <Bracket s={state} compId={c.id} />

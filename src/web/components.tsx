@@ -3,7 +3,7 @@ import type { Match } from '../core/types.ts';
 import { compOf, formatTime, hallName, matchLabel, scoreText, teamName, type StateLike } from './lib/format.ts';
 import { useEffect, useState } from 'preact/hooks';
 import { get } from './lib/api.ts';
-import { Odometer } from './ui.tsx';
+import { Icon, Odometer } from './ui.tsx';
 
 export type LiveMatch = Match & { version: number; needsPenalties?: boolean };
 
@@ -133,42 +133,79 @@ export function StandingsTable({ s, groupId, compact }: { s: PublicState; groupI
   );
 }
 
-function BracketMatch({ s, m }: { s: PublicState; m?: LiveMatch }) {
-  if (!m) return null;
-  const done = m.status === 'beendet';
-  const hWin = done && (m.homeGoals > m.awayGoals || (m.homeGoals === m.awayGoals && (m.penHome ?? 0) > (m.penAway ?? 0)));
-  const aWin = done && !hWin && !(m.needsPenalties);
-  const side = (id: string | null, src: string | null, goals: number, pen: number | null, win: boolean, lose: boolean) => (
-    <div class={`bm-team${win ? ' win' : lose ? ' lose' : ''}`}>
-      <span class={id ? '' : 'secondary'}>{teamName(s, id, src)}</span>
-      <span class="num">{m.status === 'geplant' ? '' : `${goals}${pen != null ? ` (${pen})` : ''}`}</span>
-    </div>
-  );
+function koWinnerSide(m: LiveMatch): 'home' | 'away' | null {
+  if (m.status !== 'beendet' || m.needsPenalties) return null;
+  if (m.homeGoals !== m.awayGoals) return m.homeGoals > m.awayGoals ? 'home' : 'away';
+  if (m.penHome == null || m.penAway == null || m.penHome === m.penAway) return null;
+  return m.penHome > m.penAway ? 'home' : 'away';
+}
+
+function TreeMatch({ s, m, final }: { s: PublicState; m?: LiveMatch; final?: boolean }) {
+  if (!m) return <div class="tree-match empty" />;
+  const w = koWinnerSide(m);
+  const row = (side: 'home' | 'away') => {
+    const id = side === 'home' ? m.homeTeamId : m.awayTeamId;
+    const src = side === 'home' ? m.homeSrc : m.awaySrc;
+    const goals = side === 'home' ? m.homeGoals : m.awayGoals;
+    const pen = side === 'home' ? m.penHome : m.penAway;
+    const cls = w == null ? '' : w === side ? ' win' : ' lose';
+    return (
+      <div class={`tm-team${cls}${id ? '' : ' open'}`}>
+        <span class="tm-name">{teamName(s, id, src)}</span>
+        {m.status !== 'geplant' && <span class="tm-score num">{goals}{pen != null && <small> ({pen})</small>}</span>}
+      </div>
+    );
+  };
   return (
-    <div class="bracket-match" style={m.status === 'laeuft' ? { boxShadow: '0 0 0 2px var(--accent)' } : undefined}>
-      <div class="bm-label">{matchLabel(s, m)} · {formatTime(m.kickoff)}{m.status === 'laeuft' ? ' · läuft' : ''}</div>
-      {side(m.homeTeamId, m.homeSrc, m.homeGoals, m.penHome, hWin, aWin)}
-      {side(m.awayTeamId, m.awaySrc, m.awayGoals, m.penAway, aWin, hWin)}
+    <div class={`tree-match${m.status === 'laeuft' ? ' live' : ''}${final ? ' final' : ''}`} data-testid={`tree-${m.koLabel}`}>
+      <div class="tm-label">
+        <span>{final ? 'Finale' : matchLabel(s, m)}</span>
+        <span>{m.status === 'laeuft' ? <b class="tm-live">läuft</b> : m.status === 'beendet' ? (m.penHome != null ? 'n. N.' : 'Ende') : `${formatTime(m.kickoff)} · ${hallName(s, m.hallId)}`}</span>
+      </div>
+      {row('home')}
+      {row('away')}
     </div>
   );
 }
 
-export function Bracket({ s, compId }: { s: PublicState; compId: string }) {
+/** Turnierbaum: erste Runde außen, Finale in der Mitte, Platzierungsspiele darunter. */
+export function Bracket({ s, compId, title = true }: { s: PublicState; compId: string; title?: boolean }) {
   const ko = s.matches.filter((m) => m.competitionId === compId && m.phase === 'ko');
   if (!ko.length) return null;
   const by = (l: string) => ko.find((m) => m.koLabel === l);
-  const first = ko.filter((m) => /^(VF|HF)/.test(m.koLabel ?? '')).sort((a, b) => (a.koLabel! < b.koLabel! ? -1 : 1));
+  const hasVF = ko.some((m) => m.koLabel?.startsWith('VF'));
+  const final = by('F');
+  const champ = final && koWinnerSide(final);
+  const champId = champ ? (champ === 'home' ? final!.homeTeamId : final!.awayTeamId) : null;
+  // Spalten von außen nach innen, je Seite
+  const left: (LiveMatch | undefined)[][] = hasVF ? [[by('VF1'), by('VF2')], [by('HF1')]] : [[by('HF1')]];
+  const right: (LiveMatch | undefined)[][] = hasVF ? [[by('VF3'), by('VF4')], [by('HF2')]] : [[by('HF2')]];
+  // d = Abstand zum Finale (für die Handy-Ansicht: äußere Runde zuerst)
+  const col = (ms: (LiveMatch | undefined)[], key: string, d: number) => <div class={`tree-col d${d}`} key={key}>{ms.map((m, i) => <TreeMatch key={i} s={s} m={m} />)}</div>;
+  const conn = (pair: boolean, side: 'l' | 'r', key: string) => <div class={`tree-conn ${side}${pair ? ' pair' : ''}`} key={key}><span /></div>;
+  const leftCols = left.flatMap((ms, i) => [col(ms, `l${i}`, left.length - i), conn(ms.length === 2, 'l', `lc${i}`)]);
+  const rightCols = right.slice().reverse().flatMap((ms, i, arr) => [conn(arr[i].length === 2, 'r', `rc${i}`), col(ms, `r${i}`, i + 1)]);
+  const places = ['P3', 'P5'].map(by).filter(Boolean) as LiveMatch[];
   return (
-    <div style={compStyle(s, compId)}>
-      <div class="headline section-title"><span class="dot" style={{ marginRight: '8px' }} />{compOf(s, compId).name} · Endrunde</div>
-      <div class="bracket">
-        <div class="bracket-col">{first.map((m) => <BracketMatch key={m.id} s={s} m={m} />)}</div>
-        <div class="bracket-col">
-          <BracketMatch s={s} m={by('F')} />
-          <BracketMatch s={s} m={by('P3')} />
-          <BracketMatch s={s} m={by('P5')} />
+    <div style={compStyle(s, compId)} class="tree-wrap">
+      {title && <div class="headline section-title"><span class="dot" style={{ marginRight: '8px' }} />{compOf(s, compId).name} · Endrunde</div>}
+      <div class="tree-scroll">
+        <div class={`tree${hasVF ? ' vf' : ''}`}>
+          {leftCols}
+          <div class="tree-col center">
+            <div class="tree-final">
+              <div class={`tree-trophy${champId ? ' champ' : ''}`}><Icon name="trophy" size={20} />{champId ? <b>{teamName(s, champId)}</b> : <span>Finale</span>}</div>
+              <TreeMatch s={s} m={final} final />
+            </div>
+          </div>
+          {rightCols}
         </div>
       </div>
+      {places.length > 0 && (
+        <div class="tree-places">
+          {places.map((m) => <TreeMatch key={m.id} s={s} m={m} />)}
+        </div>
+      )}
     </div>
   );
 }

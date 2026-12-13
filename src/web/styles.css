@@ -499,3 +499,62 @@ h1, h2, h3 { margin: 0; }
 .poster.quer .poster-body { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
 .poster.quer .poster-groups { grid-template-columns: minmax(0, 1fr); }
 .back-link { display: inline-block; margin-bottom: 20px; }
+
+/* ---------- Turnierbaum ---------- */
+.tree-scroll { overflow-x: auto; padding: 4px 2px 8px; }
+.tree { --line: #c9cfd6; display: flex; align-items: stretch; min-height: 240px; padding-top: 44px; }
+.tree.vf { min-height: 340px; }
+.tree-col { flex: 1 1 0; min-width: 150px; display: flex; flex-direction: column; justify-content: space-around; }
+.tree-col.center { justify-content: center; min-width: 170px; }
+.tree-final { position: relative; }
+.tree-trophy { position: absolute; left: 0; right: 0; bottom: calc(100% + 10px); display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--text-secondary); font-weight: 700; font-size: 14px; white-space: nowrap; }
+.tree-trophy.champ { color: #c99a06; }
+.tree-trophy.champ b { color: var(--text-primary); font-size: 17px; }
+.tree-conn { flex: 0 0 28px; position: relative; }
+.tree-conn > span { position: absolute; left: 0; right: 0; top: 50%; border-top: 2px solid var(--line); }
+.tree-conn.pair > span { top: 25%; bottom: 25%; border: 2px solid var(--line); }
+.tree-conn.l.pair > span { right: 50%; border-left: 0; border-radius: 0 10px 10px 0; }
+.tree-conn.r.pair > span { left: 50%; border-right: 0; border-radius: 10px 0 0 10px; }
+.tree-conn.pair::after { content: ''; position: absolute; top: 50%; border-top: 2px solid var(--line); margin-top: -1px; }
+.tree-conn.l.pair::after { left: 50%; right: 0; }
+.tree-conn.r.pair::after { left: 0; right: 50%; }
+.tree-match { background: #fff; border: 1px solid var(--border-hairline); border-radius: 14px; box-shadow: var(--shadow-tile); padding: 10px 12px; margin: 8px 0; }
+.tree-match.empty { visibility: hidden; }
+.tree-match.final { border: 2px solid var(--comp); }
+.tree-match.live { box-shadow: 0 0 0 2px var(--accent), var(--shadow-tile); border-color: transparent; }
+.tm-label { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; line-height: 14px; font-weight: 700; color: var(--comp); margin-bottom: 4px; }
+.tm-label > span:last-child { color: var(--text-secondary); font-weight: 600; white-space: nowrap; }
+.tm-live { color: var(--accent); }
+.tm-team { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 15px; line-height: 22px; font-weight: 600; }
+.tm-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tm-score { font-weight: 800; }
+.tm-score small { font-size: 11px; font-weight: 600; color: var(--text-secondary); }
+.tm-team.win { font-weight: 800; }
+.tm-team.lose { color: var(--text-secondary); }
+.tm-team.lose .tm-name { text-decoration: line-through; text-decoration-thickness: 1.5px; }
+.tm-team.open { color: var(--text-secondary); font-weight: 500; }
+.tree-places { display: flex; justify-content: center; gap: 16px; margin-top: 12px; flex-wrap: wrap; }
+.tree-places .tree-match { flex: 0 1 260px; min-width: 200px; }
+@media (min-width: 1024px) { .tree { min-height: 260px; } .tree.vf { min-height: 380px; } .tree-match { padding: 12px 14px; } .tm-team { font-size: 16px; } }
+.tree { min-height: 0; max-width: 860px; margin: 0 auto; padding-top: 40px; }
+.tree.vf { max-width: 1240px; min-height: 340px; }
+.tree-col { flex: 1 1 240px; max-width: 260px; }
+.tree-col.center { max-width: 280px; }
+.tree-conn { flex: 1 1 40px; min-width: 24px; max-width: 72px; }
+.tree-places { max-width: 860px; margin-left: auto; margin-right: auto; }
+@media (min-width: 1024px) { .tree { min-height: 0; } .tree.vf { min-height: 380px; } }
+.tm-score { white-space: nowrap; }
+/* Handy: Baum von oben nach unten – erste Runde nebeneinander, Finale darunter */
+@media (max-width: 640px) {
+  .tree, .tree.vf { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 10px; min-height: 0; padding-top: 0; }
+  .tree-conn { display: none; }
+  .tree-col { min-width: 0; max-width: none; justify-content: flex-start; }
+  .tree-col.d2 { order: 1; } .tree-col.d1 { order: 2; }
+  .tree-col.center { order: 3; grid-column: 1 / -1; max-width: none; margin-top: 8px; }
+  .tree-trophy { position: static; margin-bottom: 4px; }
+  .tree-match { padding: 8px 10px; }
+  .tm-team { font-size: 14px; line-height: 20px; }
+  .tm-label { font-size: 10px; }
+  .tm-label > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+  .tree-places .tree-match { flex: 1 1 100%; }
+}
