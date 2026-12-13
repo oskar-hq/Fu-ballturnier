@@ -42,7 +42,14 @@ export function version(): string {
     let commit = '';
     try {
       const head = readFileSync(resolve(import.meta.dirname, '../../.git/HEAD'), 'utf8').trim();
-      const ref = head.startsWith('ref:') ? readFileSync(resolve(import.meta.dirname, '../../.git', head.slice(5).trim()), 'utf8').trim() : head;
+      let ref = head;
+      if (head.startsWith('ref:')) {
+        const name = head.slice(5).trim();
+        const loose = resolve(import.meta.dirname, '../../.git', name);
+        ref = existsSync(loose)
+          ? readFileSync(loose, 'utf8').trim()
+          : (readFileSync(resolve(import.meta.dirname, '../../.git/packed-refs'), 'utf8').split('\n').find((l) => l.endsWith(` ${name}`)) ?? '').split(' ')[0];
+      }
       commit = ref.slice(0, 7);
     } catch { /* kein Git */ }
     return commit ? `${pkg.version}+${commit}` : pkg.version;

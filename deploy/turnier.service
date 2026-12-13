@@ -1,0 +1,29 @@
+[Unit]
+Description=Turnier-App (Schul-Fußballturnier)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=turnier
+Group=turnier
+WorkingDirectory=/opt/turnier/app
+EnvironmentFile=/opt/turnier/.env
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node --disable-warning=ExperimentalWarning src/server/main.ts
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=10
+
+# Härtung
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/turnier/daten
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+
+[Install]
+WantedBy=multi-user.target

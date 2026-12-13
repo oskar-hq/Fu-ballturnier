@@ -1,0 +1,116 @@
+#!/bin/bash
+# Turnier-App: Update. Läuft als root (turnier-update.service), liegt als root-eigene KOPIE
+# unter /usr/local/sbin/turnier-update – nie direkt aus dem Repo ausführen.
+#
+# Ablauf: git/npm/Build/Tests als App-User in einem getrennten Arbeitsordner.
+#   Build oder Tests kaputt  → nichts wird angefasst, die alte Version läuft weiter.
+#   Neue Version startet nicht → automatischer Rollback auf die alte Version.
+# root macht nur: Dateien tauschen, Dienst neu starten, Health-Check mit Versionsvergleich.
+#
+#   turnier-update          Update holen (falls es eins gibt)
+#   turnier-update --force  auch ohne neuen Commit neu bauen und starten
+set -euo pipefail
+
+BASE=/opt/turnier
+APP=$BASE/app
+STAGE=$BASE/staging
+PREV=$BASE/vorher
+RUNAS=turnier
+BRANCH=${TURNIER_BRANCH:-main}
+STATE=/var/lib/turnier-update
+REQ=$BASE/daten/update-requests
+PORT=$(sed -n 's/^PORT=//p' $BASE/.env 2>/dev/null | tail -1)
+PORT=${PORT:-3000}
+
+mkdir -p "$STATE"
+chmod 755 "$STATE"
+exec > >(tee -a "$STATE/update.log") 2>&1
+echo "=== $(date -Is) Update gestartet ==="
+
+status() {
+  local msg=${2//\"/\'}
+  printf '{"status":"%s","message":"%s","at":"%s"}\n' "$1" "$msg" "$(date -Is)" > "$STATE/status.json.tmp"
+  chmod 644 "$STATE/status.json.tmp"
+  mv "$STATE/status.json.tmp" "$STATE/status.json"
+  echo "[$1] $2"
+}
+as_app() { runuser -u "$RUNAS" -- env HOME=$BASE PATH=/usr/bin:/bin "$@"; }
+health() {
+  local want=$1
+  for _ in $(seq 1 30); do
+    sleep 1
+    local v
+    v=$(curl -fsS --max-time 2 "http://127.0.0.1:$PORT/api/health" 2>/dev/null | sed -n 's/.*"version":"\([^"]*\)".*/\1/p') || true
+    if [ -n "$v" ] && [[ "$v" == *"+$want" ]]; then echo "Health-Check ok: $v"; return 0; fi
+  done
+  return 1
+}
+cleanup_stage() {
+  as_app git -C "$APP" worktree remove --force "$STAGE" 2>/dev/null || rm -rf "$STAGE"
+  as_app git -C "$APP" worktree prune || true
+}
+
+# Anforderungen aus der App entfernen (sonst startet die Path-Unit gleich wieder)
+rm -f "$REQ"/*.request 2>/dev/null || true
+
+# Nur ein Update gleichzeitig
+exec 9>"$STATE/lock"
+flock -n 9 || { echo "Läuft schon."; exit 0; }
+
+status laeuft "Neue Version wird geholt"
+OLD=$(as_app git -C "$APP" rev-parse HEAD)
+if ! as_app git -C "$APP" fetch --quiet origin "$BRANCH"; then
+  status fehler "GitHub nicht erreichbar (git fetch). Alte Version läuft weiter."
+  exit 1
+fi
+NEW=$(as_app git -C "$APP" rev-parse FETCH_HEAD)
+if [ "$OLD" = "$NEW" ] && [ "${1:-}" != "--force" ]; then
+  status ok "Schon aktuell (${OLD:0:7})"
+  exit 0
+fi
+
+# 1) Neue Version getrennt bauen und testen
+status laeuft "Baue ${NEW:0:7}"
+cleanup_stage
+as_app git -C "$APP" worktree add --force --detach "$STAGE" "$NEW" >/dev/null
+if ! as_app bash -c "cd '$STAGE' && npm ci --no-audit --no-fund --loglevel=error && npm run -s build && npm test >'$STAGE/test.log' 2>&1"; then
+  tail -30 "$STAGE/test.log" 2>/dev/null || true
+  cleanup_stage
+  status fehler "Build oder Tests von ${NEW:0:7} fehlgeschlagen. Alte Version ${OLD:0:7} läuft weiter."
+  exit 1
+fi
+
+# 2) Sicherung der Datenbank vor dem Wechsel
+as_app bash -c "cd '$APP' && set -a && . $BASE/.env && set +a && node --disable-warning=ExperimentalWarning scripts/backup.ts" || echo "Warnung: Sicherung fehlgeschlagen"
+
+# 3) Tauschen: alte Abhängigkeiten/Build aufheben, neue übernehmen
+rm -rf "$PREV"; mkdir -p "$PREV"; chown "$RUNAS:$RUNAS" "$PREV"
+[ -d "$APP/node_modules" ] && mv "$APP/node_modules" "$PREV/node_modules"
+[ -d "$APP/dist" ] && mv "$APP/dist" "$PREV/dist"
+as_app git -C "$APP" reset --quiet --hard "$NEW"
+mv "$STAGE/node_modules" "$APP/node_modules"
+mv "$STAGE/dist" "$APP/dist"
+cleanup_stage
+
+# 4) Neu starten und prüfen
+status laeuft "Starte ${NEW:0:7} neu"
+systemctl restart turnier
+if health "${NEW:0:7}"; then
+  status ok "Aktualisiert auf ${NEW:0:7} (vorher ${OLD:0:7})"
+  exit 0
+fi
+
+# 5) Rollback
+echo "Neue Version startet nicht – Rollback auf ${OLD:0:7}"
+journalctl -u turnier -n 30 --no-pager || true
+as_app git -C "$APP" reset --quiet --hard "$OLD"
+rm -rf "$APP/node_modules" "$APP/dist"
+[ -d "$PREV/node_modules" ] && mv "$PREV/node_modules" "$APP/node_modules"
+[ -d "$PREV/dist" ] && mv "$PREV/dist" "$APP/dist"
+systemctl restart turnier
+if health "${OLD:0:7}"; then
+  status fehler "${NEW:0:7} startete nicht. Zurück auf ${OLD:0:7}. Details: journalctl -u turnier"
+else
+  status fehler "${NEW:0:7} startete nicht, und auch der Rollback auf ${OLD:0:7} antwortet nicht. Bitte journalctl -u turnier prüfen."
+fi
+exit 1

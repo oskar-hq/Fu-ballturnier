@@ -1,0 +1,7 @@
+[Unit]
+Description=Turnier-App: Update holen, bauen, testen, neu starten (mit Rollback)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/turnier-update
+TimeoutStartSec=15min

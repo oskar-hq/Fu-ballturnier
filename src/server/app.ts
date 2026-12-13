@@ -275,7 +275,7 @@ export function createApp(db: DB) {
 
   // ---------------------------------------------------------------- Systemverwaltung (Update-Knopf)
   const updateDir = join(config.dataDir, 'update-requests');
-  const statusFile = '/var/lib/turnier-update/status.json';
+  const statusFile = process.env.UPDATE_STATUS_FILE ?? '/var/lib/turnier-update/status.json';
   r.get('/api/system', (ctx) => {
     const u = requireUser(db, ctx);
     if (!u.isAdmin) throw new HttpError(403, 'Nur für Administratoren.');

@@ -1,0 +1,9 @@
+[Unit]
+Description=Turnier-App: Update-Anforderung aus der App beobachten
+
+[Path]
+PathExistsGlob=/opt/turnier/daten/update-requests/*.request
+Unit=turnier-update.service
+
+[Install]
+WantedBy=multi-user.target
