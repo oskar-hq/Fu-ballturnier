@@ -197,6 +197,31 @@ export function createApp(db: DB) {
     json(ctx, adminState(getTournament(db, t.slug), u));
   });
 
+  // Teamnamen – auch nach dem Festschreiben änderbar. Spiele und Ergebnisse hängen an der Team-ID, daher bleibt alles erhalten.
+  r.put('/api/t/:slug/teams', async (ctx) => {
+    const u = requireUser(db, ctx);
+    const t = requireMember(db, ctx.params.slug, u, true);
+    const b = await ctx.body();
+    if (!Array.isArray(b.teams)) throw new HttpError(400, 'Ungültige Anfrage.');
+    const cfg = readConfig(t);
+    const names = new Map<string, string>();
+    for (const x of b.teams) {
+      const id = String(x?.id ?? '');
+      if (!cfg.teams.some((tm) => tm.id === id)) throw new HttpError(400, 'Unbekanntes Team.');
+      const name = String(x?.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 50);
+      if (!name) throw new HttpError(400, 'Ein Teamname darf nicht leer sein.');
+      names.set(id, name);
+    }
+    const teams = cfg.teams.map((tm) => ({ ...tm, name: names.get(tm.id) ?? tm.name }));
+    for (const tm of teams) {
+      const dup = teams.find((o) => o !== tm && o.competitionId === tm.competitionId && o.name.toLowerCase() === tm.name.toLowerCase());
+      if (dup) throw new HttpError(400, `„${tm.name}“ gibt es in diesem Wettbewerb zweimal.`);
+    }
+    db.prepare("UPDATE tournaments SET config_json = ?, updated_at = datetime('now') WHERE id = ?").run(JSON.stringify({ ...cfg, teams }), t.id);
+    if (t.status !== 'entwurf') broadcast(t.slug);
+    json(ctx, adminState(getTournament(db, t.slug), u));
+  });
+
   r.post('/api/t/:slug/featured', async (ctx) => {
     const u = requireUser(db, ctx);
     const t = requireMember(db, ctx.params.slug, u, true);

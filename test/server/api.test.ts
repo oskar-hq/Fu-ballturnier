@@ -247,3 +247,25 @@ test('Name, Datum und Ort auch nach dem Festschreiben änderbar; Adresse bleibt'
   const other = await newUser('fremd-umbenennen@example.org');
   assert.notEqual((await other.put(`/api/t/${slug}/info`, { name: 'Gekapert' })).status, 200);
 });
+
+test('Teamnamen auch nach dem Festschreiben änderbar; Ergebnisse bleiben', async () => {
+  const c = await newUser('teams-umbenennen@example.org');
+  const { slug } = await readyTournament(c, 'Teamnamen');
+  const before = (await c.get(`/api/t/${slug}`)).data;
+  const m = before.matches.find((x: any) => x.phase === 'gruppe');
+  await c.post(`/api/t/${slug}/ops`, { ops: [{ opId: opId(), type: 'score', matchId: m.id, home: 2, away: 1 }] });
+  const team = before.teams.find((t: any) => t.id === m.homeTeamId);
+  const r = await c.put(`/api/t/${slug}/teams`, { teams: [{ id: team.id, name: '  Neue   Löwen ' }] });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const pub = (await new Client(s.url).get(`/api/public/${slug}`)).data;
+  assert.equal(pub.teams.find((t: any) => t.id === team.id).name, 'Neue Löwen');
+  assert.equal(pub.matches.find((x: any) => x.id === m.id).homeGoals, 2);
+  assert.equal(pub.teams.length, before.teams.length);
+  // leer, doppelt im selben Wettbewerb, unbekannt → 400
+  assert.equal((await c.put(`/api/t/${slug}/teams`, { teams: [{ id: team.id, name: ' ' }] })).status, 400);
+  const sibling = before.teams.find((t: any) => t.id !== team.id && t.competitionId === team.competitionId);
+  assert.equal((await c.put(`/api/t/${slug}/teams`, { teams: [{ id: sibling.id, name: 'neue löwen' }] })).status, 400);
+  assert.equal((await c.put(`/api/t/${slug}/teams`, { teams: [{ id: 'gibtsnicht', name: 'X' }] })).status, 400);
+  const other = await newUser('fremd-teams@example.org');
+  assert.notEqual((await other.put(`/api/t/${slug}/teams`, { teams: [{ id: team.id, name: 'Gekapert' }] })).status, 200);
+});

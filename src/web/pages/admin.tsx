@@ -145,7 +145,7 @@ export function QrCode({ url }: { url: string }) {
   return <div class="qr" dangerouslySetInnerHTML={{ __html: svg }} />;
 }
 
-type SheetName = null | 'info' | 'plan' | 'tables' | 'bracket' | 'shift' | 'log' | 'share' | 'referees' | 'helpers' | { edit: string } | { lot: number };
+type SheetName = null | 'info' | 'teams' | 'plan' | 'tables' | 'bracket' | 'shift' | 'log' | 'share' | 'referees' | 'helpers' | { edit: string } | { lot: number };
 
 export function AdminPage({ slug }: { slug: string }) {
   const [state, setState] = useState<any>(null);
@@ -264,6 +264,7 @@ export function AdminPage({ slug }: { slug: string }) {
         <ListRow icon="share" title="Teilen, QR-Code, Beamer" onClick={() => setSheet('share')} />
         <ListRow icon="whistle" title="Schiri-Links" subtitle="Eintragen pro Halle ohne Login" onClick={() => setSheet('referees')} />
         {isOwner && <ListRow icon="settings" title="Turnier bearbeiten" subtitle="Name, Datum, Ort" onClick={() => setSheet('info')} testId="open-info" />}
+        {isOwner && <ListRow icon="edit" title="Teams umbenennen" subtitle={`${state.teams.length} Teams`} onClick={() => setSheet('teams')} testId="open-teams" />}
         {isOwner && <ListRow icon="users" title="Helfer" subtitle="Weitere Accounts dürfen eintragen" onClick={() => setSheet('helpers')} />}
         <ListRow icon="printer" title="Aushang drucken" subtitle="Gruppenphase oder Endrunde, A4 oder A3, mit QR-Code" href={`/t/${slug}/druck`} />
         {isOwner && !anyResult && <ListRow icon="unlock" title="Plan entsperren" subtitle="Zurück zur Vorschau (nur ohne Ergebnisse)" href={`/t/${slug}/einrichten/9`} />}
@@ -338,6 +339,7 @@ export function AdminPage({ slug }: { slug: string }) {
         <RefereeLinks state={state} slug={slug} onState={setState} />
       </Sheet>
 
+      {sheet === 'teams' && <TeamsSheet state={state} slug={slug} onState={setState} onClose={() => setSheet(null)} />}
       {sheet === 'info' && <InfoSheet state={state} slug={slug} onState={setState} onClose={() => setSheet(null)} />}
 
       <Sheet open={sheet === 'helpers'} onClose={() => setSheet(null)} label="Helfer">
@@ -485,6 +487,53 @@ function Helpers({ state, slug, onState }: { state: any; slug: string; onState: 
         <button class="btn" disabled={!/\S+@\S+\.\S+/.test(email)} onClick={invite}><span>Einladen</span></button>
       </div>
     </>
+  );
+}
+
+function TeamsSheet({ state, slug, onState, onClose }: { state: any; slug: string; onState: (s: any) => void; onClose: () => void }) {
+  const [names, setNames] = useState<Record<string, string>>(() => Object.fromEntries(state.teams.map((t: any) => [t.id, t.name])));
+  const [busy, setBusy] = useState(false);
+  const clean = (v: string) => v.replace(/\s+/g, ' ').trim().toLowerCase();
+  const dupIds = new Set<string>();
+  for (const a of state.teams) for (const b of state.teams)
+    if (a.id !== b.id && a.competitionId === b.competitionId && clean(names[a.id] ?? '') && clean(names[a.id]) === clean(names[b.id] ?? '')) dupIds.add(a.id);
+  const empty = state.teams.some((t: any) => !clean(names[t.id] ?? ''));
+  const changed = state.teams.some((t: any) => (names[t.id] ?? '').trim() !== t.name);
+  const save = async () => {
+    setBusy(true);
+    try {
+      onState(await put(`/api/t/${slug}/teams`, { teams: state.teams.map((t: any) => ({ id: t.id, name: names[t.id] })) }));
+      toast('Teamnamen gespeichert'); onClose();
+    } catch (e) { toast((e as Error).message, true); } finally { setBusy(false); }
+  };
+  const inGroup = new Set(state.groups.flatMap((g: any) => g.teamIds));
+  return (
+    <Sheet open onClose={onClose} label="Teams umbenennen" wide>
+      <PageTitle title="Teams umbenennen" sub="Spiele, Ergebnisse und Tabellen bleiben erhalten. Die Live-Ansicht zeigt die neuen Namen sofort – ein schon gedruckter Aushang muss neu gedruckt werden." />
+      <div class="cols-auto">
+        {state.competitions.map((c: any) => {
+          const groups = state.groups.filter((g: any) => g.competitionId === c.id);
+          const rest = state.teams.filter((t: any) => t.competitionId === c.id && !inGroup.has(t.id));
+          const blocks: { key: string; title: string; ids: string[] }[] = [...groups.map((g: any) => ({ key: g.id, title: `Gruppe ${g.name}`, ids: g.teamIds as string[] })), ...(rest.length ? [{ key: 'rest', title: 'Ohne Gruppe', ids: rest.map((t: any) => t.id) }] : [])];
+          return (
+            <div class="stack" key={c.id}>
+              <div class="headline" style={{ color: c.color }}>{c.name}</div>
+              {blocks.map((b) => (
+                <div class="stack" key={b.key}>
+                  <div class="caption">{b.title}</div>
+                  {b.ids.map((id: string) => (
+                    <input key={id} class={`input${dupIds.has(id) || !clean(names[id] ?? '') ? ' invalid' : ''}`} value={names[id] ?? ''} maxLength={50}
+                      onInput={(e) => setNames({ ...names, [id]: e.currentTarget.value })} data-testid={`team-name-${id}`} />
+                  ))}
+                </div>
+              ))}
+            </div>
+          );
+        })}
+      </div>
+      {(dupIds.size > 0 || empty) && <p class="subhead" style={{ color: 'var(--accent)', marginTop: '16px' }}>{empty ? 'Jedes Team braucht einen Namen.' : 'Zwei Teams im selben Wettbewerb haben denselben Namen.'}</p>}
+      <BottomBar><Cta label="Speichern" icon="check" disabled={!changed || empty || dupIds.size > 0} busy={busy} onClick={save} testId="teams-save" /></BottomBar>
+    </Sheet>
   );
 }
 
